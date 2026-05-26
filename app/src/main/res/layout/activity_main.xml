@@ -1,0 +1,1429 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/app_screen_bg"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ScrollView
+            android:id="@+id/homePage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="18dp"
+                android:paddingTop="24dp"
+                android:paddingRight="18dp"
+                android:paddingBottom="18dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/homeTitleText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:maxLines="2"
+                            android:text="@string/app_name"
+                            android:textColor="#173322"
+                            android:textSize="22sp"
+                            android:textStyle="bold" />
+
+                        <Space
+                            android:layout_width="12dp"
+                            android:layout_height="1dp" />
+
+                        <TextView
+                            android:id="@+id/homeBridgeChipText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/chip_bridge"
+                            android:paddingLeft="12dp"
+                            android:paddingTop="6dp"
+                            android:paddingRight="12dp"
+                            android:paddingBottom="6dp"
+                            android:text="Telegram bridge"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/homeConnectionChipText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/chip_success"
+                            android:paddingLeft="12dp"
+                            android:paddingTop="6dp"
+                            android:paddingRight="12dp"
+                            android:paddingBottom="6dp"
+                            android:text="РџС–РґРєР»СЋС‡РµРЅРѕ"
+                            android:textColor="#1F6A46"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <Space
+                            android:layout_width="8dp"
+                            android:layout_height="1dp" />
+
+                        <TextView
+                            android:id="@+id/bridgeSourceText"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/chip_soft"
+                            android:paddingLeft="12dp"
+                            android:paddingTop="6dp"
+                            android:paddingRight="12dp"
+                            android:paddingBottom="6dp"
+                            android:textColor="#486456"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/bridgeModeText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:textColor="#173322"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/snapshotStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/statusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:text="@string/main_hint"
+                        android:textColor="#173322"
+                        android:textSize="13sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Огляд" />
+
+                    <TextView
+                        style="@style/OperatorSubTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="РџРѕС‚РѕС‡РЅРёР№ СЃС‚Р°РЅ РґРІРѕС… С‚РµРїР»РёС†СЊ С– С‚РµРјРїРµСЂР°С‚СѓСЂРЅРѕРіРѕ РІСѓР·Р»Р°." />
+
+                    <TextView
+                        android:id="@+id/g1MetaText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="16dp"
+                        android:textColor="#173322"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/g2MetaText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="16dp"
+                        android:textColor="#173322"
+                        android:textSize="15sp" />
+
+                    <TextView
+                        android:id="@+id/tempNodeMetaText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="16dp"
+                        android:textColor="#173322"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="РЁРІРёРґРєС– РґС–С— G1" />
+
+                    <TextView
+                        style="@style/OperatorSubTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="РўС–Р»СЊРєРё РґР»СЏ РґРІРѕР·РѕРЅРЅРѕС— С‚РµРїР»РёС†С–." />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/homeOpenAllButton"
+                            style="@style/OperatorButtonPrimary"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Р’С–РґРєСЂРёС‚Рё РІСЃС–" />
+
+                        <Space
+                            android:layout_width="10dp"
+                            android:layout_height="1dp" />
+
+                        <Button
+                            android:id="@+id/homeCloseAllButton"
+                            style="@style/OperatorButtonSecondary"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Р—Р°РєСЂРёС‚Рё РІСЃС–" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/homeStopAllButton"
+                            style="@style/OperatorButtonWarn"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="РЎС‚РѕРї РІСЃС–" />
+
+                        <Space
+                            android:layout_width="10dp"
+                            android:layout_height="1dp" />
+
+                        <Button
+                            android:id="@+id/homeRefreshBridgeButton"
+                            style="@style/OperatorButtonSecondary"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="РџС–РґС‚СЏРіРЅСѓС‚Рё РїР°СЂР°РјРµС‚СЂРё" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/zonesPage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="18dp"
+                android:paddingTop="42dp"
+                android:paddingRight="18dp"
+                android:paddingBottom="18dp">
+
+                <TextView
+                    style="@style/OperatorSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Р—РѕРЅРё / РљРѕРЅС‚СЂРѕР»СЊ" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="G1 / РљРѕРЅС‚СЂРѕР»РµСЂ" />
+
+                    <TextView
+                        android:id="@+id/g1ControllerText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g1AutoButton"
+                                style="@style/OperatorButtonPrimaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РђРІС‚Рѕ" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1ManualButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р СѓС‡РЅРёР№" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1StopButton"
+                                style="@style/OperatorButtonWarnCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РЎС‚РѕРї" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g1ResetAlarmButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РЎРєРёРЅСѓС‚Рё С‚СЂРёРІРѕРіСѓ" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1ClearWifiButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РћС‡РёСЃС‚РёС‚Рё Wi-Fi" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Р—РѕРЅР° 1" />
+
+                    <TextView
+                        android:id="@+id/g1Zone1Text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g1Z1OpenButton"
+                                style="@style/OperatorButtonPrimaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1Z1CloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1Z1FullOpenButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё РїРѕРІРЅС–СЃС‚СЋ" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g1Z1FullCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё РїРѕРІРЅС–СЃС‚СЋ" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1Z1ExtraCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р”РѕС‚СЏР¶РєР°" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/g1Zone1ConfigToggleButton"
+                        style="@style/OperatorAccordionButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="РџР°СЂР°РјРµС‚СЂРё Р·РѕРЅРё 1" />
+
+                    <LinearLayout
+                        android:id="@+id/g1Zone1ConfigPanel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="РўРµРјРїРµСЂР°С‚СѓСЂР° РІС–РґРєСЂРёРІР°РЅРЅСЏ" />
+                        <EditText android:id="@+id/g1Z1TempOpenInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РљСЂРѕРє С‚РµРјРїРµСЂР°С‚СѓСЂРё" />
+                        <EditText android:id="@+id/g1Z1TempStepInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р“С–СЃС‚РµСЂРµР·РёСЃ Р·Р°РєСЂРёРІР°РЅРЅСЏ" />
+                        <EditText android:id="@+id/g1Z1HystCloseInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р’РµСЂС…РЅСЏ РјРµР¶Р°" />
+                        <EditText android:id="@+id/g1Z1MaxTempCapInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <Button
+                            android:id="@+id/g1Z1ApplyConfigButton"
+                            style="@style/OperatorButtonPrimary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Р—Р°СЃС‚РѕСЃСѓРІР°С‚Рё" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Р—РѕРЅР° 2" />
+
+                    <TextView
+                        android:id="@+id/g1Zone2Text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g1Z2OpenButton"
+                                style="@style/OperatorButtonPrimaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1Z2CloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1Z2FullOpenButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё РїРѕРІРЅС–СЃС‚СЋ" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g1Z2FullCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё РїРѕРІРЅС–СЃС‚СЋ" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g1Z2ExtraCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р”РѕС‚СЏР¶РєР°" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/g1Zone2ConfigToggleButton"
+                        style="@style/OperatorAccordionButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="РџР°СЂР°РјРµС‚СЂРё Р·РѕРЅРё 2" />
+
+                    <LinearLayout
+                        android:id="@+id/g1Zone2ConfigPanel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="РўРµРјРїРµСЂР°С‚СѓСЂР° РІС–РґРєСЂРёРІР°РЅРЅСЏ" />
+                        <EditText android:id="@+id/g1Z2TempOpenInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РљСЂРѕРє С‚РµРјРїРµСЂР°С‚СѓСЂРё" />
+                        <EditText android:id="@+id/g1Z2TempStepInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р“С–СЃС‚РµСЂРµР·РёСЃ Р·Р°РєСЂРёРІР°РЅРЅСЏ" />
+                        <EditText android:id="@+id/g1Z2HystCloseInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р’РµСЂС…РЅСЏ РјРµР¶Р°" />
+                        <EditText android:id="@+id/g1Z2MaxTempCapInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <Button
+                            android:id="@+id/g1Z2ApplyConfigButton"
+                            style="@style/OperatorButtonPrimary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Р—Р°СЃС‚РѕСЃСѓРІР°С‚Рё" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="РЁС‚РѕСЂР° G1" />
+
+                    <TextView
+                        android:id="@+id/g1AuxText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                                android:id="@+id/g1AuxOpenButton"
+                                style="@style/OperatorButtonPrimaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё" />
+
+                        <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                        <Button
+                                android:id="@+id/g1AuxCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё" />
+
+                        <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                        <Button
+                                android:id="@+id/g1AuxStopButton"
+                                style="@style/OperatorButtonWarnCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РЎС‚РѕРї" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="G2" />
+
+                    <TextView
+                        android:id="@+id/g2ControllerText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/g2MainText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g2AutoButton"
+                                style="@style/OperatorButtonPrimaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РђРІС‚Рѕ" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g2ManualButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р СѓС‡РЅРёР№" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g2OpenButton"
+                                style="@style/OperatorButtonPrimaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g2CloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g2FullOpenButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р’С–РґРєСЂРёС‚Рё РїРѕРІРЅС–СЃС‚СЋ" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g2FullCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р—Р°РєСЂРёС‚Рё РїРѕРІРЅС–СЃС‚СЋ" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g2ExtraCloseButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Р”РѕС‚СЏР¶РєР°" />
+
+                            <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                            <Button
+                                android:id="@+id/g2StopButton"
+                                style="@style/OperatorButtonWarnCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РЎС‚РѕРї" />
+
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/g2ClearWifiButton"
+                                style="@style/OperatorButtonSecondaryCompact"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="РћС‡РёСЃС‚РёС‚Рё Wi-Fi" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <Button
+                        android:id="@+id/g2ConfigToggleButton"
+                        style="@style/OperatorAccordionButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="РџР°СЂР°РјРµС‚СЂРё G2" />
+
+                    <LinearLayout
+                        android:id="@+id/g2ConfigPanel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:orientation="vertical"
+                        android:padding="14dp"
+                        android:visibility="gone">
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="РўРµРјРїРµСЂР°С‚СѓСЂР° РІС–РґРєСЂРёРІР°РЅРЅСЏ" />
+                        <EditText android:id="@+id/g2TempOpenInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РљСЂРѕРє С‚РµРјРїРµСЂР°С‚СѓСЂРё" />
+                        <EditText android:id="@+id/g2TempStepInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р“С–СЃС‚РµСЂРµР·РёСЃ Р·Р°РєСЂРёРІР°РЅРЅСЏ" />
+                        <EditText android:id="@+id/g2HystCloseInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р’РµСЂС…РЅСЏ РјРµР¶Р°" />
+                        <EditText android:id="@+id/g2MaxTempCapInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РћРїРёС‚СѓРІР°РЅРЅСЏ РґР°С‚С‡РёРєР°, СЃ" />
+                        <EditText android:id="@+id/g2SensorSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РўСЂРёРІР°Р»С–СЃС‚СЊ РєСЂРѕРєСѓ, СЃ" />
+                        <EditText android:id="@+id/g2MoveSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџР°СѓР·Р° РјС–Р¶ РєСЂРѕРєР°РјРё, СЃ" />
+                        <EditText android:id="@+id/g2PauseSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџРѕС‡Р°С‚РєРѕРІРµ Р·Р°РєСЂРёРІР°РЅРЅСЏ, СЃ" />
+                        <EditText android:id="@+id/g2InitCloseSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџР°СѓР·Р° РЅР° СЂРµРІРµСЂСЃ, СЃ" />
+                        <EditText android:id="@+id/g2SwitchSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р”РѕС‚СЏР¶РєР°, СЃ" />
+                        <EditText android:id="@+id/g2ExtraCloseSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                        <Button
+                            android:id="@+id/g2ApplyConfigButton"
+                            style="@style/OperatorButtonPrimary"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="Р—Р°СЃС‚РѕСЃСѓРІР°С‚Рё" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Р•С‚Р°Рї РІРёРєРѕРЅР°РЅРЅСЏ Р·Р°РїРёС‚Сѓ" />
+
+                    <TextView
+                        android:id="@+id/commandsInlineText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/commandsPage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="18dp"
+                android:paddingTop="42dp"
+                android:paddingRight="18dp"
+                android:paddingBottom="18dp">
+
+                <TextView
+                    style="@style/OperatorSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="РљРѕРјР°РЅРґРё" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/command_window_label" />
+
+                    <TextView
+                        android:id="@+id/commandStatusText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="РћСЃС‚Р°РЅРЅС– 5" />
+
+                    <TextView
+                        android:id="@+id/commandHistoryText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/morePage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="18dp"
+                android:paddingTop="42dp"
+                android:paddingRight="18dp"
+                android:paddingBottom="18dp">
+
+                <TextView
+                    style="@style/OperatorSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Р©Рµ / Р РѕР·С€РёСЂРµРЅРѕ" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        style="@style/OperatorSectionTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Telegram bridge" />
+
+                    <TextView
+                        android:id="@+id/notificationAccessState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/exactAlarmState"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/configSnapshotText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="14sp" />
+
+                    <Button
+                        android:id="@+id/refreshWidgetButton"
+                        style="@style/OperatorButtonPrimary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/bootstrap_now" />
+
+                    <Button
+                        android:id="@+id/openDashboardButton"
+                        style="@style/OperatorButtonSecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/open_dashboard" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/advancedCommandToggleButton"
+                    style="@style/OperatorAccordionButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="Р РѕР·С€РёСЂРµРЅРµ РєРµСЂСѓРІР°РЅРЅСЏ" />
+
+                <LinearLayout
+                    android:id="@+id/advancedCommandPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/OperatorFieldLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/command_target_label" />
+
+                    <Spinner
+                        android:id="@+id/commandTargetSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/field_soft" />
+
+                    <TextView
+                        style="@style/OperatorFieldLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/command_action_label" />
+
+                    <Spinner
+                        android:id="@+id/commandActionSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/field_soft" />
+
+                    <TextView
+                        android:id="@+id/commandModeLabel"
+                        style="@style/OperatorFieldLabel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/command_mode_label"
+                        android:visibility="gone" />
+
+                    <Spinner
+                        android:id="@+id/commandModeSpinner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="@drawable/field_soft"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/commandHelpText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="12dp"
+                        android:textColor="#173322"
+                        android:textSize="13sp" />
+
+                    <Button
+                        android:id="@+id/sendTelegramCommandButton"
+                        style="@style/OperatorButtonPrimary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/send_telegram_command" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/g1SystemToggleButton"
+                    style="@style/OperatorAccordionButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="РџР°СЂР°РјРµС‚СЂРё G1 / СЃРёСЃС‚РµРјР°" />
+
+                <LinearLayout
+                    android:id="@+id/g1SystemPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="РћРїРёС‚СѓРІР°РЅРЅСЏ РґР°С‚С‡РёРєР°, СЃ" />
+                    <EditText android:id="@+id/g1SensorSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РўСЂРёРІР°Р»С–СЃС‚СЊ РєСЂРѕРєСѓ, СЃ" />
+                    <EditText android:id="@+id/g1MoveSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџР°СѓР·Р° РјС–Р¶ РєСЂРѕРєР°РјРё, СЃ" />
+                    <EditText android:id="@+id/g1PauseSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџРѕС‡Р°С‚РєРѕРІРµ Р·Р°РєСЂРёРІР°РЅРЅСЏ, СЃ" />
+                    <EditText android:id="@+id/g1InitCloseSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџР°СѓР·Р° РЅР° СЂРµРІРµСЂСЃ, СЃ" />
+                    <EditText android:id="@+id/g1SwitchSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="Р”РѕС‚СЏР¶РєР°, СЃ" />
+                    <EditText android:id="@+id/g1ExtraCloseSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РџРѕРІРЅРёР№ С…С–Рґ, СЃ" />
+                    <EditText android:id="@+id/g1FullTravelSecInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/g1WindEnabledSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="РЈРІС–РјРєРЅСѓС‚Рё РєРѕРЅС‚СЂРѕР»СЊ РІС–С‚СЂСѓ"
+                        android:textColor="#173322" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РўСЂРёРІРѕРіР° РїРѕ РІС–С‚СЂСѓ, Рј/СЃ" />
+                    <EditText android:id="@+id/g1WindAlarmInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/g1RainEnabledSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="РЈРІС–РјРєРЅСѓС‚Рё РєРѕРЅС‚СЂРѕР»СЊ РґРѕС‰Сѓ"
+                        android:textColor="#173322" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="РўСЂРёРІРѕРіР° РїРѕ РґРѕС‰Сѓ, %" />
+                    <EditText android:id="@+id/g1RainAlarmInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/g1WaterEnabledSwitch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="РЈРІС–РјРєРЅСѓС‚Рё РєРѕРЅС‚СЂРѕР»СЊ РІРѕРґРё"
+                        android:textColor="#173322" />
+
+                    <Button
+                        android:id="@+id/g1SystemApplyButton"
+                        style="@style/OperatorButtonPrimary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Р—Р°СЃС‚РѕСЃСѓРІР°С‚Рё СЃРёСЃС‚РµРјРЅС– РїР°СЂР°РјРµС‚СЂРё" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="РЎРµСЂРІС–СЃРЅРёР№ РјРѕС‚РѕСЂ, СЃ" />
+                    <EditText android:id="@+id/g1ServiceMotorInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="numberDecimal" />
+
+                    <Button
+                        android:id="@+id/g1ServiceMotorApplyButton"
+                        style="@style/OperatorButtonSecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:text="Р—Р°СЃС‚РѕСЃСѓРІР°С‚Рё С‚Р°Р№РјРµСЂ С€С‚РѕСЂРё" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/baseUrlToggleButton"
+                    style="@style/OperatorAccordionButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="Р РµР·РµСЂРІРЅРёР№ URL" />
+
+                <LinearLayout
+                    android:id="@+id/baseUrlPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/base_url_label" />
+                    <EditText android:id="@+id/baseUrlInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="textUri" />
+                    <TextView android:id="@+id/baseUrlHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/panel_section_soft" android:padding="12dp" android:textColor="#173322" android:textSize="13sp" />
+                    <Button android:id="@+id/saveButton" style="@style/OperatorButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/save_url" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/keysToggleButton"
+                    style="@style/OperatorAccordionButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="РљР»СЋС‡С–" />
+
+                <LinearLayout
+                    android:id="@+id/keysPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="РљР»СЋС‡ Pi в†’ App" />
+                    <EditText android:id="@+id/piToAppKeyInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:inputType="textNoSuggestions" />
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="РљР»СЋС‡ App в†’ Pi" />
+                    <EditText android:id="@+id/appToPiKeyInput" style="@style/OperatorFieldInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:hint="@string/app_to_pi_key_hint" android:inputType="textNoSuggestions" />
+
+                    <Button android:id="@+id/saveBridgeKeyButton" style="@style/OperatorButtonSecondary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/save_bridge_key" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/cacheToggleButton"
+                    style="@style/OperatorAccordionButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="РљРµС€ С– С–РјРїРѕСЂС‚" />
+
+                <LinearLayout
+                    android:id="@+id/cachePanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <TextView style="@style/OperatorFieldLabel" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/packet_import_label" />
+                    <EditText
+                        android:id="@+id/packetInput"
+                        style="@style/OperatorFieldInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="120dp"
+                        android:layout_marginTop="6dp"
+                        android:gravity="top|start"
+                        android:hint="@string/packet_import_hint"
+                        android:inputType="textMultiLine|textNoSuggestions" />
+
+                    <Button
+                        android:id="@+id/importPacketButton"
+                        style="@style/OperatorButtonSecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:text="@string/import_packet" />
+
+                    <Button
+                        android:id="@+id/clearCacheButton"
+                        style="@style/OperatorButtonSecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/clear_cache" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/debugToggleButton"
+                    style="@style/OperatorAccordionButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="Debug" />
+
+                <LinearLayout
+                    android:id="@+id/debugPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/panel_card"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <Button
+                        android:id="@+id/notificationAccessButton"
+                        style="@style/OperatorButtonPrimary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/grant_notification_access" />
+
+                    <Button
+                        android:id="@+id/exactAlarmButton"
+                        style="@style/OperatorButtonSecondary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="@string/grant_exact_alarm" />
+
+                    <TextView
+                        android:id="@+id/telegramDebugText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/panel_section_soft"
+                        android:padding="14dp"
+                        android:textColor="#173322"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bottom_bar_surface"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        app:itemIconTint="@color/bottom_nav_icon"
+        app:itemTextColor="@color/bottom_nav_text"
+        app:labelVisibilityMode="labeled"
+        app:menu="@menu/main_navigation" />
+
+</LinearLayout>
+
