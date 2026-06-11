@@ -19,6 +19,7 @@ object WidgetPrefs {
     private const val KEY_FIREBASE_G2_LATEST_PATH = "firebase_g2_latest_path"
     private const val KEY_FIREBASE_G2_COMMANDS_PENDING_PATH = "firebase_g2_commands_pending_path"
     private const val KEY_FIREBASE_G2_COMMANDS_HISTORY_PATH = "firebase_g2_commands_history_path"
+    private const val KEY_FIREBASE_T3_LATEST_PATH = "firebase_t3_latest_path"
     private const val KEY_FIREBASE_STALE_STATE_SEC = "firebase_stale_state_sec"
     private const val DEFAULT_DIRECT_COMMAND_PORT = 8787
 
@@ -36,6 +37,7 @@ object WidgetPrefs {
     private const val DEFAULT_FIREBASE_G2_LATEST_PATH = "greenhouses/g2/state"
     private const val DEFAULT_FIREBASE_G2_COMMANDS_PENDING_PATH = "greenhouses/g2/commands/pending"
     private const val DEFAULT_FIREBASE_G2_COMMANDS_HISTORY_PATH = "greenhouses/g2/commands/history"
+    private const val DEFAULT_FIREBASE_T3_LATEST_PATH = "greenhouses/t3/state"
     private const val DEFAULT_FIREBASE_STALE_STATE_SEC = 45L
 
     fun ensureDefaults(context: Context) {
@@ -105,6 +107,10 @@ object WidgetPrefs {
                 KEY_FIREBASE_G2_COMMANDS_HISTORY_PATH,
                 DEFAULT_FIREBASE_G2_COMMANDS_HISTORY_PATH,
             )
+            changed = true
+        }
+        if (prefs.getString(KEY_FIREBASE_T3_LATEST_PATH, null).isNullOrBlank()) {
+            editor.putString(KEY_FIREBASE_T3_LATEST_PATH, DEFAULT_FIREBASE_T3_LATEST_PATH)
             changed = true
         }
         if (!prefs.contains(KEY_FIREBASE_STALE_STATE_SEC)) {
@@ -325,6 +331,21 @@ object WidgetPrefs {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_FIREBASE_G2_COMMANDS_HISTORY_PATH, value.trim().trim('/'))
+            .apply()
+    }
+
+    fun firebaseT3LatestPath(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_FIREBASE_T3_LATEST_PATH, DEFAULT_FIREBASE_T3_LATEST_PATH)
+            ?.trim('/')
+            .orEmpty()
+            .ifBlank { DEFAULT_FIREBASE_T3_LATEST_PATH }
+    }
+
+    fun saveFirebaseT3LatestPath(context: Context, value: String) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_FIREBASE_T3_LATEST_PATH, value.trim().trim('/'))
             .apply()
     }
 

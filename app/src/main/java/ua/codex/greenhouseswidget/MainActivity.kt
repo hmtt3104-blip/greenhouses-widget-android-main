@@ -194,13 +194,13 @@ class MainActivity : Activity() {
                 bottomMargin = dp(12)
             }
         }
-        quickRow.addView(actionButton("↑\nG1\nВІДКРИТИ ВСІ", ActionStyle.HomePrimary, 1f) {
+        quickRow.addView(actionButton("↑\nG1\nВІДКРИТИ ВСІ", ActionStyle.HomePrimary, 1f, R.drawable.quick_open_all_arrow_icon) {
             dispatchCommand("g1", "full_open", "Відкрити всі зони G1")
         })
-        quickRow.addView(actionButton("↓\nG1\nЗАКРИТИ ВСІ", ActionStyle.HomePrimary, 1f) {
+        quickRow.addView(actionButton("↓\nG1\nЗАКРИТИ ВСІ", ActionStyle.HomePrimary, 1f, R.drawable.quick_close_all_arrow_icon) {
             dispatchCommand("g1", "full_close", "Закрити всі зони G1")
         })
-        quickRow.addView(actionButton("■\nG1\nСТОП ВСІ", ActionStyle.HomeDanger, 1f) {
+        quickRow.addView(actionButton("■\nG1\nСТОП ВСІ", ActionStyle.HomeDanger, 1f, R.drawable.quick_stop_all_square_icon) {
             dispatchCommand("g1", "stop", "Зупинити всі зони G1")
         })
         box.addView(quickRow)
@@ -1493,6 +1493,22 @@ class MainActivity : Activity() {
         text: String,
         style: ActionStyle,
         weight: Float,
+        iconRes: Int,
+        onClick: () -> Unit,
+    ): TextView = actionButtonInternal(text, style, weight, iconRes, onClick)
+
+    private fun actionButton(
+        text: String,
+        style: ActionStyle,
+        weight: Float,
+        onClick: () -> Unit,
+    ): TextView = actionButtonInternal(text, style, weight, null, onClick)
+
+    private fun actionButtonInternal(
+        text: String,
+        style: ActionStyle,
+        weight: Float,
+        iconRes: Int? = null,
         onClick: () -> Unit,
     ): TextView =
         TextView(this).apply {
@@ -1510,6 +1526,29 @@ class MainActivity : Activity() {
                         (text.contains("↓") || text.contains("в†“") || text.contains("ЗАКРИТИ") || text.contains("Р—РђРљР ")) -> R.drawable.quick_close_all_icon
                     else -> null
                 }
+            val displayHomeIconRes =
+                when {
+                    style == ActionStyle.HomeDanger -> R.drawable.quick_stop_all_square_icon
+                    style == ActionStyle.HomePrimary && text.contains("в†“") -> R.drawable.quick_close_all_arrow_icon
+                    style == ActionStyle.HomePrimary && text.contains('\n') -> R.drawable.quick_open_all_arrow_icon
+                    else -> homeIconRes
+                }
+            if (displayHomeIconRes != null && text.contains('\n')) {
+                this.text = text.substringAfterLast('\n')
+            }
+            val resolvedHomeIconRes =
+                when (homeIconRes) {
+                    R.drawable.quick_open_all_icon -> R.drawable.quick_open_all_arrow_icon
+                    R.drawable.quick_close_all_icon -> R.drawable.quick_close_all_arrow_icon
+                    else -> displayHomeIconRes
+                }
+            val finalHomeIconRes =
+                when {
+                    iconRes != null -> iconRes
+                    style == ActionStyle.HomePrimary && text.contains("↓") -> R.drawable.quick_close_all_arrow_icon
+                    style == ActionStyle.HomePrimary && text.contains("↑") -> R.drawable.quick_open_all_arrow_icon
+                    else -> resolvedHomeIconRes
+                }
             background = when (style) {
                 ActionStyle.Primary -> rounded(green, 18f, green, 0)
                 ActionStyle.Outline -> rounded(card, 18f, line, 1)
@@ -1526,12 +1565,12 @@ class MainActivity : Activity() {
                     ActionStyle.HomeDanger -> red
                 },
             )
-            homeIconRes?.let {
-                setTopDrawable(it, 40)
-                minLines = 3
-                compoundDrawablePadding = dp(8)
+            finalHomeIconRes?.let {
+                setTopDrawable(it, 52)
+                minLines = 1
+                compoundDrawablePadding = dp(10)
             }
-            setPadding(dp(10), if (homeIconRes != null) dp(12) else dp(10), dp(10), dp(10))
+            setPadding(dp(10), if (finalHomeIconRes != null) dp(14) else dp(10), dp(10), dp(14))
             layoutParams = LinearLayout.LayoutParams(0, wrap(), weight).apply {
                 leftMargin = dp(4)
                 rightMargin = dp(4)

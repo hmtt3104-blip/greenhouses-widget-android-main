@@ -12,7 +12,7 @@ object TemperatureNodeStatusApi {
     private const val READ_TIMEOUT_MS = 600
     private const val MAX_CANDIDATES = 6
     private val numberRegex = Regex("-?\\d+(?:[.,]\\d+)?")
-    private val commonSuffixes = listOf(46, 42, 63)
+    private val commonSuffixes = listOf(44, 46, 42, 63)
 
     fun load(
         context: Context,
@@ -31,6 +31,7 @@ object TemperatureNodeStatusApi {
         val candidates = LinkedHashSet<String>()
 
         seedUrls.forEach { addBaseCandidate(candidates, it) }
+        addBaseCandidate(candidates, "http://192.168.0.44")
         addBaseCandidate(candidates, "http://192.168.0.46")
         addBaseCandidate(candidates, "http://192.168.0.42")
         addBaseCandidate(candidates, "http://192.168.50.1")

@@ -24,12 +24,14 @@ object FirebaseG2Repository {
     fun fetchLatest(context: Context): CachedSnapshot? {
         val g1Reference = g1LatestReference(context) ?: return null
         val g2Reference = g2LatestReference(context) ?: return null
+        val t3Reference = t3LatestReference(context) ?: return null
 
         val g1Json = fetchJson(g1Reference) ?: JSONObject()
         val g2Json = fetchJson(g2Reference) ?: JSONObject()
-        if (g1Json.length() == 0 && g2Json.length() == 0) return null
+        val t3Json = fetchJson(t3Reference) ?: JSONObject()
+        if (g1Json.length() == 0 && g2Json.length() == 0 && t3Json.length() == 0) return null
 
-        val combined = SnapshotJson.parseCombinedSnapshot(g1Json, g2Json)
+        val combined = SnapshotJson.parseCombinedSnapshot(g1Json, g2Json, t3Json)
         BridgeStore.saveSnapshot(context, combined, SOURCE)
         return BridgeStore.loadSnapshot(context)
     }
@@ -41,13 +43,15 @@ object FirebaseG2Repository {
     ): Subscription? {
         val g1Reference = g1LatestReference(context) ?: return null
         val g2Reference = g2LatestReference(context) ?: return null
+        val t3Reference = t3LatestReference(context) ?: return null
 
         var latestG1 = JSONObject()
         var latestG2 = JSONObject()
+        var latestT3 = JSONObject()
 
         fun emitCombined() {
-            if (latestG1.length() == 0 && latestG2.length() == 0) return
-            val combined = SnapshotJson.parseCombinedSnapshot(latestG1, latestG2)
+            if (latestG1.length() == 0 && latestG2.length() == 0 && latestT3.length() == 0) return
+            val combined = SnapshotJson.parseCombinedSnapshot(latestG1, latestG2, latestT3)
             BridgeStore.saveSnapshot(context, combined, SOURCE)
             BridgeStore.loadSnapshot(context)?.let(onSnapshot)
         }
@@ -72,13 +76,25 @@ object FirebaseG2Repository {
                 onError(RuntimeException(error.message))
             }
         }
+        val t3Listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                latestT3 = snapshot.toJsonObject()
+                emitCombined()
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                onError(RuntimeException(error.message))
+            }
+        }
 
         g1Reference.addValueEventListener(g1Listener)
         g2Reference.addValueEventListener(g2Listener)
+        t3Reference.addValueEventListener(t3Listener)
         return Subscription(
             closers = listOf(
                 { g1Reference.removeEventListener(g1Listener) },
                 { g2Reference.removeEventListener(g2Listener) },
+                { t3Reference.removeEventListener(t3Listener) },
             ),
         )
     }
@@ -114,6 +130,11 @@ object FirebaseG2Repository {
     private fun g2LatestReference(context: Context): DatabaseReference? {
         val database = FirebaseRuntime.database(context) ?: return null
         return database.getReference(WidgetPrefs.firebaseG2LatestPath(context))
+    }
+
+    private fun t3LatestReference(context: Context): DatabaseReference? {
+        val database = FirebaseRuntime.database(context) ?: return null
+        return database.getReference(WidgetPrefs.firebaseT3LatestPath(context))
     }
 
     private fun DataSnapshot.toJsonObject(): JSONObject {
