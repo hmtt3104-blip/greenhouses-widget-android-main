@@ -47,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var homeG1Card: OverviewCardRefs
     private lateinit var homeG2Card: OverviewCardRefs
     private lateinit var homeTempCard: OverviewCardRefs
+    private lateinit var homeWatchdogCard: OverviewCardRefs
+    private lateinit var homeAdvisorCard: OverviewCardRefs
 
     private lateinit var latestCommandText: TextView
     private lateinit var lastFiveText: TextView
@@ -68,6 +70,8 @@ class MainActivity : Activity() {
     private var commandHistory: List<BridgeCommandState> = emptyList()
     private var firebaseSubscription: FirebaseG2Repository.Subscription? = null
     private var firebaseCommandSubscription: FirebaseG2CommandRepository.Subscription? = null
+    private var firebaseSystemStatusSubscription: FirebaseSystemStatusRepository.Subscription? = null
+    private var latestSystemStatus: SystemStatusSnapshot? = null
 
     private val bg = Color.parseColor("#F3FAF4")
     private val card = Color.WHITE
@@ -180,10 +184,15 @@ class MainActivity : Activity() {
         homeG1Card = overviewTile("G1", "Ручний", R.drawable.greenhouse_icon)
         homeG2Card = overviewTile("G2", "Ручний", R.drawable.greenhouse_icon)
         homeTempCard = overviewTile("Темп. вузол", null, R.drawable.cucumber_icon)
+        homeWatchdogCard = overviewTile("Спостерігач", "—", android.R.drawable.ic_menu_view)
+        homeAdvisorCard = overviewTile("Кліматичний радник", "—", android.R.drawable.ic_menu_info_details)
 
         box.addView(homeG1Card.root)
         box.addView(homeG2Card.root)
         box.addView(homeTempCard.root)
+        box.addView(homeWatchdogCard.root)
+        box.addView(homeAdvisorCard.root)
+        renderSystemStatusCards()
 
         addPlainSection(box, "Швидкі дії")
 
@@ -569,6 +578,27 @@ class MainActivity : Activity() {
                 },
             )
         }
+
+        if (firebaseSystemStatusSubscription == null) {
+            firebaseSystemStatusSubscription = FirebaseSystemStatusRepository.observe(
+                context = this,
+                onSnapshot = { snapshot ->
+                    container.post {
+                        latestSystemStatus = snapshot
+                        renderSystemStatusCards()
+                    }
+                },
+                onError = { error ->
+                    container.post {
+                        Toast.makeText(
+                            this,
+                            error.message ?: "Firebase system status sync failed",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
+            )
+        }
     }
 
     private fun stopFirebaseObservation() {
@@ -576,6 +606,8 @@ class MainActivity : Activity() {
         firebaseSubscription = null
         firebaseCommandSubscription?.close()
         firebaseCommandSubscription = null
+        firebaseSystemStatusSubscription?.close()
+        firebaseSystemStatusSubscription = null
     }
 
     private fun renderHome() {
@@ -617,6 +649,8 @@ class MainActivity : Activity() {
             }
         }
 
+        renderSystemStatusCards()
+
         if (snapshot == null) {
             homeG1Card.chip?.text = "—"
             homeG1Card.line1.text = "Ще немає даних."
@@ -650,6 +684,75 @@ class MainActivity : Activity() {
         homeTempCard.line2.visibility = View.VISIBLE
         val errors = listOfNotNull(snapshot.temperatureNode.sensor1.errors, snapshot.temperatureNode.sensor2.errors).sum()
         homeTempCard.footer.text = "Стан: ${snapshot.temperatureNode.sensor1.state ?: snapshot.temperatureNode.note ?: "Норма ✅"}    Помилок: $errors"
+    }
+
+    private fun renderSystemStatusCards() {
+        renderWatchdogCard(latestSystemStatus?.watchdogStatus, latestSystemStatus?.watchdogAlerts)
+        renderAdvisorCard(latestSystemStatus?.advisorStatus, latestSystemStatus?.advisorReport)
+    }
+
+    private fun renderWatchdogCard(status: WatchdogStatus?, alerts: List<WatchdogAlert>?) {
+        if (status == null && alerts == null) {
+            homeWatchdogCard.chip?.text = "—"
+            homeWatchdogCard.line1.text = "Дані ще не отримані"
+            homeWatchdogCard.line2.visibility = View.GONE
+            homeWatchdogCard.footer.text = "Очікуємо Firebase snapshot."
+            return
+        }
+
+        homeWatchdogCard.chip?.text = when (status?.online) {
+            true -> "online"
+            false -> "offline"
+            null -> "—"
+        }
+        homeWatchdogCard.line1.text = "online: ${booleanLabel(status?.online)}    MQTT: ${booleanLabel(status?.mqttConnected)}"
+        val activeCount = status?.activeAlertsCount ?: alerts.orEmpty().size
+        homeWatchdogCard.line2.text = "active_alerts_count: $activeCount"
+        homeWatchdogCard.line2.visibility = View.VISIBLE
+        homeWatchdogCard.footer.text = if (alerts.isNullOrEmpty()) {
+            "Аварій не виявлено"
+        } else {
+            alerts.take(3).joinToString("\n") { alert ->
+                val summary = alert.title ?: alert.message ?: "Без опису"
+                val severity = alert.severity ?: "—"
+                val device = alert.device ?: "—"
+                "$severity · $summary · $device"
+            }
+        }
+    }
+
+    private fun renderAdvisorCard(status: AdvisorStatus?, report: AdvisorReport?) {
+        if (status == null && report == null) {
+            homeAdvisorCard.chip?.text = "—"
+            homeAdvisorCard.line1.text = "Дані ще не отримані"
+            homeAdvisorCard.line2.visibility = View.GONE
+            homeAdvisorCard.footer.text = "Очікуємо Firebase snapshot."
+            return
+        }
+
+        val source = report?.source ?: status?.source ?: "—"
+        homeAdvisorCard.chip?.text = source
+        homeAdvisorCard.line1.text = "Оновлено: ${report?.updatedAt ?: status?.updatedAt ?: "—"}"
+        homeAdvisorCard.line2.text =
+            "weather: ${booleanLabel(report?.weatherAvailable)}    greenhouse: ${booleanLabel(report?.greenhouseStateAvailable)}"
+        homeAdvisorCard.line2.visibility = View.VISIBLE
+
+        val warnings = report?.warnings.orEmpty()
+        val findings = report?.findings.orEmpty()
+        val recommendations = report?.recommendations.orEmpty()
+        val lines = buildList {
+            if (warnings.isEmpty() && findings.isEmpty()) {
+                add("Критичних кліматичних ризиків не виявлено")
+            }
+            addAll(warnings.map { "warning: $it" })
+            addAll(findings.map { "finding: $it" })
+            addAll(recommendations.map { "recommendation: $it" })
+        }.take(3)
+        homeAdvisorCard.footer.text = if (lines.isEmpty()) {
+            "Критичних кліматичних ризиків не виявлено"
+        } else {
+            lines.joinToString("\n")
+        }
     }
 
     private fun renderBridgeCard() {

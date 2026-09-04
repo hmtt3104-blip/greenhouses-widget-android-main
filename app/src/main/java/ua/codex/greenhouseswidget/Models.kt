@@ -223,6 +223,44 @@ data class CachedConfigSnapshot(
     val updatedAtMs: Long,
 )
 
+data class WatchdogStatus(
+    val online: Boolean? = null,
+    val mqttConnected: Boolean? = null,
+    val activeAlertsCount: Int? = null,
+    val updatedAt: String? = null,
+)
+
+data class WatchdogAlert(
+    val severity: String? = null,
+    val title: String? = null,
+    val message: String? = null,
+    val device: String? = null,
+)
+
+data class AdvisorStatus(
+    val source: String? = null,
+    val severity: String? = null,
+    val openaiEnabled: Boolean? = null,
+    val updatedAt: String? = null,
+)
+
+data class AdvisorReport(
+    val updatedAt: String? = null,
+    val source: String? = null,
+    val weatherAvailable: Boolean? = null,
+    val greenhouseStateAvailable: Boolean? = null,
+    val recommendations: List<String> = emptyList(),
+    val warnings: List<String> = emptyList(),
+    val findings: List<String> = emptyList(),
+)
+
+data class SystemStatusSnapshot(
+    val watchdogStatus: WatchdogStatus? = null,
+    val watchdogAlerts: List<WatchdogAlert>? = null,
+    val advisorStatus: AdvisorStatus? = null,
+    val advisorReport: AdvisorReport? = null,
+)
+
 data class BridgeCommandState(
     val cmdId: String?,
     val status: String,
