@@ -44,6 +44,11 @@ object SnapshotJson {
             target = deviceState?.optStringOrNull("target"),
             action = json.optStringOrNull("action"),
             firmwareCmd = deviceState?.optStringOrNull("firmware_cmd"),
+            settingsReadbackVerified = deviceState?.optNullableBoolean("settings_readback_verified"),
+            effectiveSettings = deviceState
+                ?.optJSONObject("effective_settings")
+                ?.toMap()
+                .orEmpty(),
             updatedAtMs = System.currentTimeMillis(),
             history = emptyList(),
         )
@@ -62,6 +67,8 @@ object SnapshotJson {
                 JSONObject().apply {
                     put("target", state.target)
                     put("firmware_cmd", state.firmwareCmd)
+                    put("settings_readback_verified", state.settingsReadbackVerified)
+                    put("effective_settings", JSONObject(state.effectiveSettings))
                 },
             )
         }
@@ -93,6 +100,11 @@ object SnapshotJson {
             target = deviceState?.optStringOrNull("target"),
             action = json.optStringOrNull("action"),
             firmwareCmd = deviceState?.optStringOrNull("firmware_cmd"),
+            settingsReadbackVerified = deviceState?.optNullableBoolean("settings_readback_verified"),
+            effectiveSettings = deviceState
+                ?.optJSONObject("effective_settings")
+                ?.toMap()
+                .orEmpty(),
             updatedAtMs = updatedAtMs,
             history = parseCommandHistory(json.optJSONArray("history"), json, updatedAtMs),
         )
@@ -140,6 +152,17 @@ object SnapshotJson {
         }
     }
 
+    private fun JSONObject.toMap(): Map<String, Any?> = buildMap {
+        keys().forEach { key ->
+            put(key, opt(key).takeUnless { it == JSONObject.NULL })
+        }
+    }
+
+    private fun JSONObject.optNullableBoolean(key: String): Boolean? {
+        if (!has(key) || isNull(key)) return null
+        return optBoolean(key)
+    }
+
     private fun greenhouse1ToJson(snapshot: Greenhouse1Snapshot): JSONObject {
         return JSONObject().apply {
             put("ts", snapshot.ts)
@@ -179,6 +202,7 @@ object SnapshotJson {
             put("state", zone.state)
             put("level", zone.level)
             put("close_threshold", zone.closeThreshold)
+            put("last_action", zone.lastAction)
         }
     }
 
@@ -216,6 +240,7 @@ object SnapshotJson {
                 state = compact.optStringOrNull(2),
                 level = null,
                 closeThreshold = null,
+                lastAction = compact.optStringOrNull(3),
             )
         }
         return ZoneSnapshot(
@@ -224,6 +249,8 @@ object SnapshotJson {
             state = json.optStringOrNull("state"),
             level = json.optNullableDouble("level"),
             closeThreshold = json.optNullableDouble("close_threshold"),
+            lastAction = json.optStringOrNull("last_action")
+                ?: json.optStringOrNull("lastAction"),
         )
     }
 
@@ -269,6 +296,7 @@ object SnapshotJson {
             state = values.optStringOrNull(2),
             level = null,
             closeThreshold = null,
+            lastAction = values.optStringOrNull(3),
         )
     }
 

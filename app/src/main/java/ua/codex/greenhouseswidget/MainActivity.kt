@@ -1,16 +1,23 @@
 package ua.codex.greenhouseswidget
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -18,11 +25,20 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
 
     private lateinit var container: FrameLayout
 
@@ -31,12 +47,15 @@ class MainActivity : Activity() {
     private lateinit var commandsScreen: View
     private lateinit var moreScreen: View
 
-    private lateinit var navHome: TextView
-    private lateinit var navZones: TextView
-    private lateinit var navCommands: TextView
-    private lateinit var navMore: TextView
+    private lateinit var navHome: RaisedBottomNavItem
+    private lateinit var navZones: RaisedBottomNavItem
+    private lateinit var navCommands: RaisedBottomNavItem
+    private lateinit var navMore: RaisedBottomNavItem
+    private lateinit var bottomNavBackground: RaisedBottomNavBackground
 
     private lateinit var zonesContent: LinearLayout
+    private lateinit var zonesTitle: TextView
+    private lateinit var zonesTabsCard: LinearLayout
     private lateinit var tabG1: TextView
     private lateinit var tabG2: TextView
     private lateinit var tabTemp: TextView
@@ -53,6 +72,13 @@ class MainActivity : Activity() {
     private lateinit var latestCommandText: TextView
     private lateinit var lastFiveText: TextView
     private var inlineCommandText: TextView? = null
+    private var g1PanelRefs: G1PanelRefs? = null
+    private var g1SettingsCoordinator: G1SettingsPanelCoordinator? = null
+    private var g2PanelRefs: G2PanelRefs? = null
+    private var g2SettingsCoordinator: G2SettingsPanelCoordinator? = null
+    private val g1ModeIsManualState = mutableStateOf(false)
+    private val g2ModeIsManualState = mutableStateOf(false)
+    private val timedCommandFeedState = mutableStateOf<List<BridgeCommandState>>(emptyList())
 
     private lateinit var bridgeCardText: TextView
     private lateinit var moreSystemAccordion: AccordionRefs
@@ -63,6 +89,7 @@ class MainActivity : Activity() {
 
     private var currentMainScreen = "home"
     private var currentZoneTab = "g1"
+    private val expandedSettingsAccordions = mutableSetOf<String>()
 
     private var latestSnapshot: CachedSnapshot? = null
     private var latestConfig: CachedConfigSnapshot? = null
@@ -71,7 +98,11 @@ class MainActivity : Activity() {
     private var firebaseSubscription: FirebaseG2Repository.Subscription? = null
     private var firebaseCommandSubscription: FirebaseG2CommandRepository.Subscription? = null
     private var firebaseSystemStatusSubscription: FirebaseSystemStatusRepository.Subscription? = null
+    private var firebaseG1SettingsSubscription: FirebaseG1SettingsRepository.Subscription? = null
+    private var firebaseG2SettingsSubscription: FirebaseG2SettingsRepository.Subscription? = null
     private var latestSystemStatus: SystemStatusSnapshot? = null
+    private var latestG1Settings: G1SettingsSnapshot? = null
+    private var latestG2Settings: G2SettingsSnapshot? = null
 
     private val bg = Color.parseColor("#F3FAF4")
     private val card = Color.WHITE
@@ -90,15 +121,24 @@ class MainActivity : Activity() {
     private val red = Color.parseColor("#B54731")
     private val redSoft = Color.parseColor("#FDEBEC")
 
+    private val homeBackground = Color.parseColor("#0D0F0E")
+    private val homeSurface = Color.parseColor("#151816")
+    private val homeElevated = Color.parseColor("#1B1F1C")
+    private val homePrimary = Color.parseColor("#C87532")
+    private val homeAccent = Color.parseColor("#98A66A")
+    private val homeSuccess = Color.parseColor("#7F9B62")
+    private val homeError = Color.parseColor("#D95C52")
+    private val homeText = Color.parseColor("#ECE9E3")
+    private val homeSecondary = Color.parseColor("#AAA8A2")
+    private val homeInactive = Color.parseColor("#AAA8A2")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WidgetPrefs.ensureDefaults(this)
-        window.navigationBarColor = bg
-        window.statusBarColor = bg
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            setBackgroundColor(homeBackground)
             layoutParams = LinearLayout.LayoutParams(match(), match())
         }
 
@@ -120,6 +160,7 @@ class MainActivity : Activity() {
         val bottomNav = buildBottomNav()
         root.addView(bottomNav)
         setContentView(root)
+        styleSystemBars()
         applySystemInsets(root, bottomNav)
 
         showMainScreen("home")
@@ -140,52 +181,59 @@ class MainActivity : Activity() {
     }
 
     private fun buildHomeScreen(): View {
-        val box = screenColumn()
+        val box = homeScreenColumn()
 
-        addTitle(box, "SOV.greenhouse V2")
+        addHomeTitle(box, "SOV.greenhouse V2")
 
         val statusCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rounded(card, 4f, line, 1)
-            elevation = dp(2).toFloat()
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(14) }
+            background = rounded(homeSurface, 16f, homeElevated, 1)
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
         }
 
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
         }
-        homeStatusChip = TextView(this).apply {
-            setTextColor(greenDark)
-            textSize = 15f
+        left.addView(TextView(this).apply {
+            text = "FIREBASE / RTDB"
+            setTextColor(homeSecondary)
+            textSize = 10f
             setTypeface(Typeface.DEFAULT_BOLD)
+            letterSpacing = 0.12f
+        })
+        homeStatusChip = TextView(this).apply {
+            setTextColor(homeSuccess)
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(3) }
         }
         homeUpdatedChip = TextView(this).apply {
-            setTextColor(gray)
-            textSize = 14f
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            setTextColor(homeSecondary)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(4) }
         }
         left.addView(homeStatusChip)
         left.addView(homeUpdatedChip)
 
-        homeBridgeChip = statusChip("Bridge OK", greenSoft, greenDark).apply {
-            textSize = 14f
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        homeBridgeChip = statusChip("Bridge OK", homeElevated, homeSuccess).apply {
+            textSize = 11f
+            setPadding(dp(10), dp(7), dp(10), dp(7))
         }
 
         statusCard.addView(left)
         statusCard.addView(homeBridgeChip)
         box.addView(statusCard)
 
-        addPlainSection(box, "Огляд")
+        addHomeSection(box, "Огляд")
 
-        homeG1Card = overviewTile("G1", "Ручний", R.drawable.greenhouse_icon)
-        homeG2Card = overviewTile("G2", "Ручний", R.drawable.greenhouse_icon)
-        homeTempCard = overviewTile("Темп. вузол", null, R.drawable.cucumber_icon)
-        homeWatchdogCard = overviewTile("Спостерігач", "—", android.R.drawable.ic_menu_view)
-        homeAdvisorCard = overviewTile("Кліматичний радник", "—", android.R.drawable.ic_menu_info_details)
+        homeG1Card = overviewTile("G1", "Ручний", homePrimary)
+        homeG2Card = overviewTile("G2", "Ручний", homeAccent)
+        homeTempCard = overviewTile("Темп. вузол", "—", homeAccent)
+        homeWatchdogCard = overviewTile("Спостерігач", "—", homeSuccess)
+        homeAdvisorCard = overviewTile("Кліматичний радник", "openai", homeAccent)
 
         box.addView(homeG1Card.root)
         box.addView(homeG2Card.root)
@@ -194,34 +242,38 @@ class MainActivity : Activity() {
         box.addView(homeAdvisorCard.root)
         renderSystemStatusCards()
 
-        addPlainSection(box, "Швидкі дії")
+        addHomeSection(box, "Швидкі дії")
 
-        val quickRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        box.addView(ComposeView(this).apply {
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(12)
             }
-        }
-        quickRow.addView(actionButton("↑\nG1\nВІДКРИТИ ВСІ", ActionStyle.HomePrimary, 1f) {
-            dispatchCommand("g1", "full_open", "Відкрити всі зони G1")
+            setContent {
+                HomeQuickActions(
+                    commandFeed = timedCommandFeedState.value,
+                    fullDurationSec = { liveG1Duration { it.general.fullTravelSec } },
+                    onOpenAll = { dispatchCommand("g1", "full_open", "Відкрити всі зони G1") },
+                    onCloseAll = { dispatchCommand("g1", "full_close", "Закрити всі зони G1") },
+                    onStopAll = { dispatchCommand("g1", "stop", "Зупинити всі зони G1") },
+                )
+            }
         })
-        quickRow.addView(actionButton("↓\nG1\nЗАКРИТИ ВСІ", ActionStyle.HomePrimary, 1f) {
-            dispatchCommand("g1", "full_close", "Закрити всі зони G1")
-        })
-        quickRow.addView(actionButton("■\nG1\nСТОП ВСІ", ActionStyle.HomeDanger, 1f) {
-            dispatchCommand("g1", "stop", "Зупинити всі зони G1")
-        })
-        box.addView(quickRow)
 
-        return scrollWrap(box)
+        return homeScrollWrap(box)
     }
 
     private fun buildZonesScreen(): View {
         val box = screenColumn()
-        addTitle(box, "Зони / Контроль")
+        zonesTitle = TextView(this).apply {
+            text = "Зони / Контроль"
+            setTextColor(dark)
+            textSize = 22f
+            setTypeface(Typeface.DEFAULT_BOLD)
+        }
+        box.addView(zonesTitle)
 
-        val tabsCard = LinearLayout(this).apply {
+        zonesTabsCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             background = rounded(card, 24f, line, 1)
             setPadding(dp(6), dp(6), dp(6), dp(6))
@@ -235,10 +287,10 @@ class MainActivity : Activity() {
         tabG2 = tabButton("G2")
         tabTemp = tabButton("Темп. вузол")
 
-        tabsCard.addView(tabG1)
-        tabsCard.addView(tabG2)
-        tabsCard.addView(tabTemp)
-        box.addView(tabsCard)
+        zonesTabsCard.addView(tabG1)
+        zonesTabsCard.addView(tabG2)
+        zonesTabsCard.addView(tabTemp)
+        box.addView(zonesTabsCard)
 
         zonesContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -254,57 +306,52 @@ class MainActivity : Activity() {
     }
 
     private fun buildCommandsScreen(): View {
-        val box = screenColumn()
-        addTitle(box, "Команди")
+        val box = homeScreenColumn()
+        addHomeTitle(box, "Команди")
 
-        val latestCard = cardContainer()
-        addSectionTitle(latestCard, "Остання команда")
-        latestCommandText = softNote("Команд ще не було.").apply {
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
+        val latestCard = g1InfoCard("Остання команда")
+        latestCommandText = latestCard.body.apply {
+            text = "Команд ще не було."
+            background = rounded(homeElevated, 14f, homePrimary, 1)
         }
-        latestCard.addView(latestCommandText)
-        box.addView(latestCard)
+        box.addView(latestCard.root)
 
-        val historyCard = cardContainer()
-        addSectionTitle(historyCard, "Останні 5")
-        lastFiveText = softNote("Історія команд ще порожня.").apply {
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
+        val historyCard = g1InfoCard("Останні 5")
+        lastFiveText = historyCard.body.apply {
+            text = "Історія команд ще порожня."
         }
-        historyCard.addView(lastFiveText)
-        box.addView(historyCard)
+        box.addView(historyCard.root)
 
-        return scrollWrap(box)
+        return homeScrollWrap(box)
     }
 
     private fun buildMoreScreen(): View {
-        val box = screenColumn()
-        addTitle(box, "Ще / Розширено")
+        val box = homeScreenColumn()
+        addHomeTitle(box, "Ще / Розширено")
 
-        val bridgeCard = cardContainer()
-        addSectionTitle(bridgeCard, "Telegram bridge")
-        bridgeCardText = softNote("").apply {
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
+        val bridgeCard = g1InfoCard("Telegram bridge")
+        bridgeCardText = bridgeCard.body.apply {
+            background = rounded(homeElevated, 14f, homeAccent, 1)
         }
-        bridgeCard.addView(bridgeCardText)
 
-        bridgeCard.addView(
-            actionButton("Оновити snapshot зараз", ActionStyle.Primary, 1f) {
+        bridgeCard.root.addView(
+            g1CommandButton("Оновити snapshot зараз", homePrimary, 1f) {
                 refreshLiveState(allowBootstrap = true)
                 Toast.makeText(this, "Спробував підтягнути останній snapshot.", Toast.LENGTH_SHORT).show()
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(match(), dp(52)).apply { topMargin = dp(14) }
+                layoutParams = LinearLayout.LayoutParams(match(), dp(48)).apply { topMargin = dp(10) }
             },
         )
 
-        bridgeCard.addView(
-            actionButton("Відкрити legacy веб-вид", ActionStyle.Outline, 1f) {
+        bridgeCard.root.addView(
+            g1CommandButton("Відкрити legacy веб-вид", homeAccent, 1f) {
                 openLegacyWeb()
             }.apply {
-                layoutParams = LinearLayout.LayoutParams(match(), dp(52)).apply { topMargin = dp(10) }
+                layoutParams = LinearLayout.LayoutParams(match(), dp(48)).apply { topMargin = dp(8) }
             },
         )
 
-        box.addView(bridgeCard)
+        box.addView(bridgeCard.root)
 
         moreSystemAccordion = moreAccordion("Параметри G1 / система")
         moreUrlsAccordion = moreAccordion("Резервний URL")
@@ -324,7 +371,7 @@ class MainActivity : Activity() {
         box.addView(moreCacheAccordion.root)
         box.addView(moreDebugAccordion.root)
 
-        return scrollWrap(box)
+        return homeScrollWrap(box)
     }
 
     private fun showMainScreen(screen: String) {
@@ -338,6 +385,15 @@ class MainActivity : Activity() {
         updateNavSelection(navZones, screen == "zones")
         updateNavSelection(navCommands, screen == "commands")
         updateNavSelection(navMore, screen == "more")
+        bottomNavBackground.select(
+            when (screen) {
+                "zones" -> 1
+                "commands" -> 2
+                "more" -> 3
+                else -> 0
+            },
+            animate = bottomNavBackground.isLaidOut,
+        )
 
         if (screen == "zones") {
             showZoneTab(currentZoneTab)
@@ -350,11 +406,19 @@ class MainActivity : Activity() {
         latestConfig = BridgeStore.loadConfigSnapshot(this) ?: latestConfig
         latestCommand = BridgeStore.loadCommandState(this) ?: latestCommand
         commandHistory = BridgeStore.loadCommandHistory(this).ifEmpty { commandHistory }
+        updateTimedCommandFeed(latestCommand, commandHistory)
+        g1PanelRefs = null
+        g1SettingsCoordinator = null
+        g2PanelRefs = null
+        g2SettingsCoordinator = null
+        inlineCommandText = null
         zonesContent.removeAllViews()
 
-        updateTabSelection(tabG1, tab == "g1")
-        updateTabSelection(tabG2, tab == "g2")
-        updateTabSelection(tabTemp, tab == "temp")
+        val darkControlTab = tab == "g1" || tab == "g2" || tab == "temp"
+        applyZonesScreenTheme(darkControlTab)
+        updateTabSelection(tabG1, tab == "g1", darkControlTab)
+        updateTabSelection(tabG2, tab == "g2", darkControlTab)
+        updateTabSelection(tabTemp, tab == "temp", darkControlTab)
 
         when (tab) {
             "g1" -> buildG1Zones()
@@ -364,133 +428,721 @@ class MainActivity : Activity() {
     }
 
     private fun buildG1Zones() {
-        val snapshot = latestSnapshot?.snapshot?.greenhouse1
         val config = latestConfig?.config?.greenhouse1 ?: Greenhouse1ConfigModel.DEFAULT
+        val settingsCoordinator = G1SettingsPanelCoordinator(this)
+        g1SettingsCoordinator = settingsCoordinator
 
-        zonesContent.addView(
-            zoneCard(
-                title = "Зона 1",
-                headerImageRes = R.drawable.greenhouse_icon,
-                temperature = formatMetricC(snapshot?.zone1?.temp),
-                humidity = formatPercent(snapshot?.zone1?.humidity),
-                state = prettyState(snapshot?.zone1?.state),
-                mode = prettyMode(snapshot?.mode),
-                onOpen = { dispatchCommand("g1.zone1", "step_open", "Відкрити Z1") },
-                onClose = { dispatchCommand("g1.zone1", "step_close", "Закрити Z1") },
-                onFullOpen = { dispatchCommand("g1.zone1", "full_open", "Відкрити Z1 повністю") },
-                onFullClose = { dispatchCommand("g1.zone1", "full_close", "Закрити Z1 повністю") },
-                onExtra = { dispatchCommand("g1.zone1", "extra_close", "Зробити дотяжку Z1") },
-                parameterTitle = "Параметри зони 1",
-                parameterBuilder = { buildZoneConfigPanel(config.zone1) { params ->
-                    dispatchCommand("g1.zone1", "update_config", "Застосувати параметри зони 1", extraParams = params)
-                } },
+        val zone1 = g1ZoneStatusCard("Зона 1", expanded = true)
+        val shadeOpenDurationSec = config.serviceMotorSec.toInt().coerceAtLeast(1)
+        val shadeCloseDurationSec = config.serviceMotorSec.toInt().coerceAtLeast(1)
+
+        zone1.root.addView(ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
+            setContent {
+                G1PhysicalControls(
+                    controlTarget = "g1.zone1",
+                    commandFeed = timedCommandFeedState.value,
+                    stepDurationSec = { liveG1Duration { it.general.moveSec } },
+                    fullDurationSec = { liveG1Duration { it.general.fullTravelSec } },
+                    tightenDurationSec = { liveG1Duration { it.general.extraCloseSec } },
+                    onOpen = { dispatchCommand("g1.zone1", "step_open", "Відкрити Z1") },
+                    onClose = { dispatchCommand("g1.zone1", "step_close", "Закрити Z1") },
+                    onFullOpen = { dispatchCommand("g1.zone1", "full_open", "Відкрити Z1 повністю") },
+                    onFullClose = { dispatchCommand("g1.zone1", "full_close", "Закрити Z1 повністю") },
+                    onTighten = { dispatchCommand("g1.zone1", "extra_close", "Зробити дотяжку Z1") },
+                    onStop = { dispatchCommand("g1", "stop", "Зупинити G1") },
+                    sideDrawerForExtraActions = true,
+                )
+            }
+        })
+        zone1.root.addView(
+            darkSettingsAccordion(
+                "Налаштування Зони 1",
+                settingsCoordinator.buildZonePanel(1),
             ),
         )
 
-        zonesContent.addView(
-            zoneCard(
-                title = "Зона 2",
-                headerImageRes = R.drawable.greenhouse_icon,
-                temperature = formatMetricC(snapshot?.zone2?.temp),
-                humidity = formatPercent(snapshot?.zone2?.humidity),
-                state = prettyState(snapshot?.zone2?.state),
-                mode = prettyMode(snapshot?.mode),
-                onOpen = { dispatchCommand("g1.zone2", "step_open", "Відкрити Z2") },
-                onClose = { dispatchCommand("g1.zone2", "step_close", "Закрити Z2") },
-                onFullOpen = { dispatchCommand("g1.zone2", "full_open", "Відкрити Z2 повністю") },
-                onFullClose = { dispatchCommand("g1.zone2", "full_close", "Закрити Z2 повністю") },
-                onExtra = { dispatchCommand("g1.zone2", "extra_close", "Зробити дотяжку Z2") },
-                parameterTitle = "Параметри зони 2",
-                parameterBuilder = { buildZoneConfigPanel(config.zone2) { params ->
-                    dispatchCommand("g1.zone2", "update_config", "Застосувати параметри зони 2", extraParams = params)
-                } },
+        val zone2 = g1ZoneStatusCard("Зона 2", expanded = true)
+        zone2.root.addView(ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
+            setContent {
+                G1PhysicalControls(
+                    controlTarget = "g1.zone2",
+                    commandFeed = timedCommandFeedState.value,
+                    stepDurationSec = { liveG1Duration { it.general.moveSec } },
+                    fullDurationSec = { liveG1Duration { it.general.fullTravelSec } },
+                    tightenDurationSec = { liveG1Duration { it.general.extraCloseSec } },
+                    onOpen = { dispatchCommand("g1.zone2", "step_open", "Відкрити Z2") },
+                    onClose = { dispatchCommand("g1.zone2", "step_close", "Закрити Z2") },
+                    onFullOpen = { dispatchCommand("g1.zone2", "full_open", "Відкрити Z2 повністю") },
+                    onFullClose = { dispatchCommand("g1.zone2", "full_close", "Закрити Z2 повністю") },
+                    onTighten = { dispatchCommand("g1.zone2", "extra_close", "Зробити дотяжку Z2") },
+                    onStop = { dispatchCommand("g1", "stop", "Зупинити G1") },
+                    sideDrawerForExtraActions = true,
+                )
+            }
+        })
+        zone2.root.addView(
+            darkSettingsAccordion(
+                "Налаштування Зони 2",
+                settingsCoordinator.buildZonePanel(2),
             ),
         )
 
-        zonesContent.addView(stageCard())
-        zonesContent.addView(auxCard(snapshot?.shadeState, latestSnapshot?.updatedAtMs))
+        val shade = g1ShadeCard(shadeOpenDurationSec, shadeCloseDurationSec)
+        val controller = g1ControllerCard()
+        g1PanelRefs = G1PanelRefs(zone1, zone2, shade.body, controller.body)
+
+        zonesContent.addView(zone1.root)
+        zonesContent.addView(zone2.root)
         zonesContent.addView(
-            controllerCard(
-                title = "G1 / Контролер",
-                headerImageRes = R.drawable.greenhouse_icon,
-                body = buildString {
-                    appendLine("Режим: ${prettyMode(snapshot?.mode)}")
-                    appendLine("Тривога: ${prettyAlarm(snapshot?.alarm)}")
-                    appendLine("Вода: ${snapshot?.water?.takeIf { it.isNotBlank() } ?: "--"}")
-                    appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
-                    append("URL: ${snapshot?.routerUrl ?: "--"}")
+            darkSettingsAccordion(
+                "Загальні параметри",
+                settingsCoordinator.buildGeneralPanel(),
+            ),
+        )
+        zonesContent.addView(g1CommandProgressCard())
+        zonesContent.addView(shade.root)
+        zonesContent.addView(controller.root)
+        settingsCoordinator.updateSnapshot(latestG1Settings)
+        settingsCoordinator.updateCommandFeed(latestCommand, commandHistory)
+        renderG1Panel()
+    }
+
+    private fun g1ZoneStatusCard(title: String, expanded: Boolean): G1ZoneCardRefs {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(homeSurface, 20f, homeElevated, 1)
+            elevation = dp(if (expanded) 3 else 1).toFloat()
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap())
+        }
+        header.addView(TextView(this).apply {
+            text = title
+            setTextColor(homeText)
+            textSize = if (expanded) 18f else 16f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
+        })
+        val modeChip = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(homePrimary)
+            textSize = 10f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            background = rounded(homeElevated, 14f, homePrimary, 1)
+            setPadding(dp(9), dp(5), dp(9), dp(5))
+        }
+        header.addView(modeChip)
+        root.addView(header)
+
+        val status = TextView(this).apply {
+            setTextColor(homeSecondary)
+            textSize = 11f
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(4) }
+        }
+        root.addView(status)
+
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
+        }
+        val temperature = g1MetricTile("ТЕМП.", G1MetricIconKind.Thermometer)
+        val humidity = g1MetricTile("ВОЛОГ.", G1MetricIconKind.Droplet)
+        val lastAction = g1MetricTile(
+            "ОСТАННЯ ДІЯ",
+            G1MetricIconKind.Status,
+            longValue = true,
+        )
+        val level = g1MetricTile("РІВЕНЬ ЛЮКА", G1MetricIconKind.Thermometer)
+        metrics.addView(temperature.root)
+        metrics.addView(humidity.root)
+        metrics.addView(lastAction.root)
+        metrics.addView(level.root)
+        root.addView(metrics)
+
+        return G1ZoneCardRefs(
+            root = root,
+            modeChip = modeChip,
+            status = status,
+            temperature = temperature.value,
+            humidity = humidity.value,
+            lastAction = lastAction.value,
+            level = level.value,
+        )
+    }
+
+    private fun g1MetricTile(
+        label: String,
+        iconKind: G1MetricIconKind,
+        longValue: Boolean = false,
+    ): G1MetricTileRefs {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(homeElevated, 12f, homeElevated, 1)
+            setPadding(dp(4), dp(8), dp(4), dp(7))
+            layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f).apply {
+                leftMargin = dp(3)
+                rightMargin = dp(3)
+            }
+        }
+        val valueRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(match(), wrap())
+        }
+        val icon = G1MetricIconView(this, iconKind).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                rightMargin = dp(3)
+            }
+        }
+        val value = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(homeText)
+            textSize = if (longValue) 10f else 13f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            maxLines = if (longValue) 3 else 1
+        }
+        valueRow.addView(icon)
+        valueRow.addView(value)
+        root.addView(valueRow)
+        root.addView(TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextColor(homeSecondary)
+            textSize = 9f
+            letterSpacing = 0.06f
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(2) }
+        })
+        return G1MetricTileRefs(root, value, icon)
+    }
+
+    private fun g1CollapsedHeader(title: String, nested: Boolean = false): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(
+                if (nested) homeElevated else homeSurface,
+                16f,
+                if (nested) homePrimary else homeElevated,
+                1,
+            )
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                setTextColor(homeText)
+                textSize = 15f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "›"
+                setTextColor(homeAccent)
+                textSize = 20f
+                gravity = Gravity.CENTER
+            })
+        }
+
+    private fun g1CommandProgressCard(): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(homeSurface, 18f, homeElevated, 1)
+            setPadding(dp(12), dp(11), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            addView(TextView(this@MainActivity).apply {
+                text = "ПРОГРЕС КОМАНДИ"
+                setTextColor(homeSecondary)
+                textSize = 10f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                letterSpacing = 0.10f
+            })
+            inlineCommandText = TextView(this@MainActivity).apply {
+                text = formatCompactCommandState(latestCommand)
+                setTextColor(homeText)
+                textSize = 11f
+                setLineSpacing(dpF(2), 1f)
+                background = rounded(homeElevated, 14f, homePrimary, 1)
+                setPadding(dp(12), dp(9), dp(12), dp(9))
+                layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(6) }
+            }
+            addView(inlineCommandText)
+        }
+
+    private fun g1ShadeCard(
+        openDurationSec: Int,
+        closeDurationSec: Int,
+    ): G1InfoCardRefs {
+        val refs = g1InfoCard("Штора G1")
+        refs.root.addView(ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            setContent {
+                G1ShadePhysicalControls(
+                    openDurationSec = openDurationSec,
+                    closeDurationSec = closeDurationSec,
+                    onOpen = { dispatchCommand("g1.aux", "aux_open", "Відкрити штору G1") },
+                    onClose = { dispatchCommand("g1.aux", "aux_close", "Закрити штору G1") },
+                    onStop = { dispatchCommand("g1.aux", "aux_stop", "Зупинити штору G1") },
+                )
+            }
+        })
+        return refs
+    }
+
+    private fun g2SettingsAccordion(config: Greenhouse2ConfigModel): View {
+        val panel = buildG2ConfigPanel(config) { params ->
+            dispatchCommand("g2", "update_config", "Застосувати параметри G2", extraParams = params)
+        }
+        return darkSettingsAccordion("Налаштування G2", panel)
+    }
+
+    private fun darkSettingsAccordion(
+        title: String,
+        panel: View,
+        stateKey: String? = null,
+    ): View {
+        val initiallyExpanded = stateKey != null && stateKey in expandedSettingsAccordions
+        panel.visibility = if (initiallyExpanded) View.VISIBLE else View.GONE
+        val arrow = TextView(this).apply {
+            text = if (initiallyExpanded) "⌄" else "›"
+            setTextColor(homeAccent)
+            textSize = 20f
+            gravity = Gravity.CENTER
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = rounded(homeElevated, 16f, homePrimary, 1)
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            addView(TextView(this@MainActivity).apply {
+                text = title
+                setTextColor(homeText)
+                textSize = 15f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
+            })
+            addView(arrow)
+            setOnClickListener {
+                val expanded = panel.visibility != View.VISIBLE
+                panel.visibility = if (expanded) View.VISIBLE else View.GONE
+                arrow.text = if (expanded) "⌄" else "›"
+                stateKey?.let { key ->
+                    if (expanded) expandedSettingsAccordions += key
+                    else expandedSettingsAccordions -= key
+                }
+            }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap())
+            addView(header)
+            addView(panel)
+        }
+    }
+
+    private fun g2ControllerCard(snapshot: Greenhouse2Snapshot?): G1InfoCardRefs {
+        val refs = g1InfoCard("G2 / Контролер")
+        refs.body.text = buildString {
+            appendLine("Режим: ${prettyMode(snapshot?.mode)}")
+            appendLine("Стан: ${prettyState(snapshot?.state)}")
+            appendLine("Остання дія: ${snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "—"}")
+            appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
+            append("URL: ${snapshot?.routerUrl ?: "—"}")
+        }
+        refs.root.addView(ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            setContent {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PhysicalModeToggle(
+                        isManual = g2ModeIsManualState.value,
+                        onModeChange = { manual ->
+                            g2ModeIsManualState.value = manual
+                            if (manual) {
+                                dispatchCommand(
+                                    "g2",
+                                    "set_mode",
+                                    "Перемкнути G2 у ручний режим",
+                                    mode = "manual",
+                                )
+                            } else {
+                                dispatchCommand(
+                                    "g2",
+                                    "set_mode",
+                                    "Перемкнути G2 в авто",
+                                    mode = "auto",
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        })
+
+        val stopAction = g1ActionRow()
+        stopAction.addView(
+            g1CommandButton("Стоп", homeError, 1f) {
+                dispatchCommand("g2", "stop", "Зупинити G2")
+            },
+        )
+        refs.root.addView(stopAction)
+
+        val secondaryActions = g1ActionRow()
+        secondaryActions.addView(
+            g1CommandButton("Очистити Wi-Fi", homeSecondary, 1f) {
+                dispatchCommand("g2", "clear_wifi", "Очистити Wi-Fi G2")
+            },
+        )
+        secondaryActions.addView(
+            g1CommandButton("Оновити статус", homeAccent, 1f) {
+                refreshLiveState(allowBootstrap = true)
+            },
+        )
+        refs.root.addView(secondaryActions)
+        return refs
+    }
+
+    private fun g1ControllerCard(): G1InfoCardRefs {
+        val refs = g1InfoCard("G1 / Контролер")
+        refs.root.addView(ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            setContent {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    PhysicalModeToggle(
+                        isManual = g1ModeIsManualState.value,
+                        onModeChange = { manual ->
+                            g1ModeIsManualState.value = manual
+                            if (manual) {
+                                dispatchCommand(
+                                    "g1",
+                                    "set_mode",
+                                    "Перемкнути G1 у ручний режим",
+                                    mode = "manual",
+                                )
+                            } else {
+                                dispatchCommand(
+                                    "g1",
+                                    "set_mode",
+                                    "Перемкнути G1 в авто",
+                                    mode = "auto",
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        })
+
+        val stopAction = g1ActionRow()
+        stopAction.addView(
+            g1CommandButton("Стоп", homeError, 1f) {
+                dispatchCommand("g1", "stop", "Зупинити G1")
+            },
+        )
+        refs.root.addView(stopAction)
+
+        val secondaryActions = g1ActionRow()
+        secondaryActions.addView(
+            g1CommandButton("Скинути тривогу", homePrimary, 1f) {
+                dispatchCommand("g1", "reset_alarm", "Скинути тривогу G1")
+            },
+        )
+        secondaryActions.addView(
+            g1CommandButton("Очистити Wi-Fi", homeSecondary, 1f) {
+                dispatchCommand("g1", "clear_wifi", "Очистити Wi-Fi G1")
+            },
+        )
+        refs.root.addView(secondaryActions)
+        return refs
+    }
+
+    private fun g1InfoCard(title: String): G1InfoCardRefs {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(homeSurface, 18f, homeElevated, 1)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+        }
+        root.addView(TextView(this).apply {
+            text = title
+            setTextColor(homeText)
+            textSize = 16f
+            setTypeface(Typeface.DEFAULT_BOLD)
+        })
+        val body = TextView(this).apply {
+            setTextColor(homeSecondary)
+            textSize = 11.5f
+            setLineSpacing(dpF(2), 1f)
+            background = rounded(homeElevated, 14f, homeElevated, 1)
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+        }
+        root.addView(body)
+        return G1InfoCardRefs(root, body)
+    }
+
+    private fun g1ActionRow(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+        }
+
+    private fun g1CommandButton(
+        label: String,
+        accent: Int,
+        weight: Float,
+        onClick: () -> Unit,
+    ): TextView =
+        TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            setTextColor(lightButtonText(accent))
+            textSize = 13f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            maxLines = 2
+            background = g1ReliefButtonBackground(accent)
+            elevation = dp(7).toFloat()
+            layoutParams = LinearLayout.LayoutParams(0, dp(46), weight).apply {
+                leftMargin = dp(3)
+                rightMargin = dp(3)
+            }
+            setOnClickListener { onClick() }
+        }
+
+    private fun g1ReliefButtonBackground(accent: Int): StateListDrawable =
+        StateListDrawable().apply {
+            addState(
+                intArrayOf(android.R.attr.state_pressed),
+                GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(
+                        Color.parseColor("#242A25"),
+                        Color.parseColor("#1B201C"),
+                        Color.parseColor("#101411"),
+                    ),
+                ).apply {
+                    cornerRadius = dpF(14)
+                    setStroke(dp(1), accent)
                 },
-                primary1 = "Авто" to { dispatchCommand("g1", "set_mode", "Перемкнути G1 в авто", mode = "auto") },
-                primary2 = "Ручний" to { dispatchCommand("g1", "set_mode", "Перемкнути G1 у ручний режим", mode = "manual") },
-                warning = "Стоп" to { dispatchCommand("g1", "stop", "Зупинити G1") },
-                secondary1 = "Скинути тривогу" to { dispatchCommand("g1", "reset_alarm", "Скинути тривогу G1") },
-                secondary2 = "Очистити Wi-Fi" to { dispatchCommand("g1", "clear_wifi", "Очистити Wi-Fi G1") },
-            ),
-        )
+            )
+            addState(
+                intArrayOf(),
+                GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(
+                        Color.parseColor("#394239"),
+                        Color.parseColor("#252A26"),
+                        Color.parseColor("#171C18"),
+                    ),
+                ).apply {
+                    cornerRadius = dpF(14)
+                    setStroke(dp(1), accent)
+                },
+            )
+        }
+
+    private fun renderG1Panel() {
+        val refs = g1PanelRefs ?: return
+        val snapshot = latestSnapshot?.snapshot?.greenhouse1
+        when (snapshot?.mode?.trim()?.lowercase(Locale.ROOT)) {
+            "manual", "ручний" -> g1ModeIsManualState.value = true
+            "auto", "авто" -> g1ModeIsManualState.value = false
+        }
+        updateG1ZoneCard(refs.zone1, snapshot?.zone1, snapshot?.mode)
+        updateG1ZoneCard(refs.zone2, snapshot?.zone2, snapshot?.mode)
+        refs.shadeBody.text = buildString {
+            appendLine("Стан штори: ${prettyState(snapshot?.shadeState)}")
+            append(latestSnapshot?.updatedAtMs?.let(::formatUpdated) ?: "Оновлень ще не було")
+        }
+        refs.controllerBody.text = buildString {
+            appendLine("Режим: ${prettyMode(snapshot?.mode)}")
+            appendLine("Тривога: ${prettyAlarm(snapshot?.alarm)}")
+            appendLine("Вода: ${snapshot?.water?.takeIf { it.isNotBlank() } ?: "—"}")
+            appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
+            append("URL: ${snapshot?.routerUrl ?: "—"}")
+        }
+        g1SettingsCoordinator?.updateSnapshot(latestG1Settings)
+        g1SettingsCoordinator?.updateCommandFeed(latestCommand, commandHistory)
+    }
+
+    private fun modeBadgeColor(mode: String?): Int = when (mode?.trim()?.lowercase(Locale.ROOT)) {
+        "manual", "ручний" -> homeError
+        "auto", "авто" -> homeSuccess
+        else -> homeSecondary
+    }
+
+    private fun updateG1ZoneCard(
+        refs: G1ZoneCardRefs,
+        zone: ZoneSnapshot?,
+        mode: String?,
+    ) {
+        val modeLabel = prettyMode(mode)
+        val stateLabel = prettyState(zone?.state)
+        applyHomeChipStyle(refs.modeChip, modeLabel, modeBadgeColor(mode))
+        refs.status.text = "Стан: $stateLabel"
+        refs.temperature.text = formatMetricC(zone?.temp)
+        refs.humidity.text = formatPercent(zone?.humidity)
+        refs.lastAction.text = zone?.lastAction?.takeIf { it.isNotBlank() } ?: "—"
+        refs.level.text = formatMetricC(zone?.level)
+    }
+
+    private fun refreshVisibleZoneContent() {
+        if (currentZoneTab == "g1" && g1PanelRefs != null) {
+            renderG1Panel()
+        } else if (currentZoneTab == "g2" && g2PanelRefs != null) {
+            renderG2Panel()
+        } else {
+            showZoneTab(currentZoneTab)
+        }
+    }
+
+    private fun liveG1Duration(select: (G1SettingsSnapshot) -> Double): Double? =
+        latestG1Settings
+            ?.takeIf { it.isUsable() }
+            ?.let(select)
+            ?.takeIf { it.isFinite() && it > 0.0 }
+
+    private fun liveG2Duration(select: (G2SettingsSnapshot) -> Double): Double? =
+        latestG2Settings
+            ?.takeIf { it.isUsable() }
+            ?.let(select)
+            ?.takeIf { it.isFinite() && it > 0.0 }
+
+    private fun updateTimedCommandFeed(
+        latest: BridgeCommandState?,
+        history: List<BridgeCommandState>,
+    ) {
+        val unique = linkedMapOf<String, BridgeCommandState>()
+        buildList {
+            latest?.let(::add)
+            addAll(history)
+        }.sortedByDescending { it.updatedAtMs }.forEach { state ->
+            val key = state.cmdId ?: "${state.target}:${state.action}:${state.updatedAtMs}"
+            if (key !in unique) unique[key] = state
+        }
+        timedCommandFeedState.value = unique.values.toList()
     }
 
     private fun buildG2Zones() {
         val snapshot = latestSnapshot?.snapshot?.greenhouse2
-        val config = latestConfig?.config?.greenhouse2 ?: Greenhouse2ConfigModel.DEFAULT
+        val settingsCoordinator = G2SettingsPanelCoordinator(this)
+        g2SettingsCoordinator = settingsCoordinator
 
-        zonesContent.addView(
-            controllerCard(
-                title = "G2",
-                headerImageRes = R.drawable.greenhouse_icon,
-                body = buildString {
-                    appendLine("Режим: ${prettyMode(snapshot?.mode)}")
-                    appendLine("Стан: ${prettyState(snapshot?.state)}")
-                    appendLine("Остання дія: ${snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "--"}")
-                    appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
-                    append("URL: ${snapshot?.routerUrl ?: "--"}")
-                },
-                primary1 = "Авто" to { dispatchCommand("g2", "set_mode", "Перемкнути G2 в авто", mode = "auto") },
-                primary2 = "Ручний" to { dispatchCommand("g2", "set_mode", "Перемкнути G2 у ручний режим", mode = "manual") },
-                warning = "Стоп" to { dispatchCommand("g2", "stop", "Зупинити G2") },
-                secondary1 = "Очистити Wi-Fi" to { dispatchCommand("g2", "clear_wifi", "Очистити Wi-Fi G2") },
-                secondary2 = "Оновити статус" to { refreshLiveState(allowBootstrap = true) },
+        when (snapshot?.mode?.trim()?.lowercase(Locale.ROOT)) {
+            "manual", "ручний" -> g2ModeIsManualState.value = true
+            "auto", "авто" -> g2ModeIsManualState.value = false
+        }
+
+        val hatch = g1ZoneStatusCard("G2 / Люки", expanded = true)
+        val modeLabel = prettyMode(snapshot?.mode)
+        val stateLabel = prettyState(snapshot?.state)
+        applyHomeChipStyle(hatch.modeChip, modeLabel, modeBadgeColor(snapshot?.mode))
+        hatch.status.text = "Стан: $stateLabel"
+        hatch.temperature.text = formatMetricC(snapshot?.temp)
+        hatch.humidity.text = formatPercent(snapshot?.humidity)
+        hatch.lastAction.text = snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "—"
+        hatch.level.text = formatMetricC(snapshot?.level)
+
+        hatch.root.addView(ComposeView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
+            setContent {
+                G1PhysicalControls(
+                    controlTarget = "g2",
+                    commandFeed = timedCommandFeedState.value,
+                    stepDurationSec = { liveG2Duration { it.general.moveSec } },
+                    // G2 firmware uses a fixed 120 s full-travel constant that is not
+                    // exposed by the confirmed live settings contract.
+                    fullDurationSec = { null },
+                    tightenDurationSec = { liveG2Duration { it.general.extraCloseSec } },
+                    onOpen = { dispatchCommand("g2", "step_open", "Відкрити G2") },
+                    onClose = { dispatchCommand("g2", "step_close", "Закрити G2") },
+                    onFullOpen = { dispatchCommand("g2", "full_open", "Відкрити G2 повністю") },
+                    onFullClose = { dispatchCommand("g2", "full_close", "Закрити G2 повністю") },
+                    onTighten = { dispatchCommand("g2", "extra_close", "Зробити дотяжку G2") },
+                    onStop = { dispatchCommand("g2", "stop", "Зупинити G2") },
+                    sideDrawerForExtraActions = true,
+                )
+            }
+        })
+        hatch.root.addView(
+            darkSettingsAccordion(
+                "Налаштування G2",
+                settingsCoordinator.buildZonePanel(),
+                stateKey = "g2.zone.settings",
+            ),
+        )
+        hatch.root.addView(
+            darkSettingsAccordion(
+                "Загальні параметри",
+                settingsCoordinator.buildGeneralPanel(),
+                stateKey = "g2.general.settings",
             ),
         )
 
-        zonesContent.addView(
-            zoneCard(
-                title = "G2 / Люки",
-                headerImageRes = R.drawable.greenhouse_icon,
-                temperature = formatMetricC(snapshot?.temp),
-                humidity = formatPercent(snapshot?.humidity),
-                state = prettyState(snapshot?.state),
-                mode = prettyMode(snapshot?.mode),
-                onOpen = { dispatchCommand("g2", "step_open", "Відкрити G2") },
-                onClose = { dispatchCommand("g2", "step_close", "Закрити G2") },
-                onFullOpen = { dispatchCommand("g2", "full_open", "Відкрити G2 повністю") },
-                onFullClose = { dispatchCommand("g2", "full_close", "Закрити G2 повністю") },
-                onExtra = { dispatchCommand("g2", "extra_close", "Зробити дотяжку G2") },
-                parameterTitle = "Параметри G2",
-                parameterBuilder = { buildG2ConfigPanel(config) { params ->
-                    dispatchCommand("g2", "update_config", "Застосувати параметри G2", extraParams = params)
-                } },
-            ),
-        )
+        val controller = g2ControllerCard(snapshot)
+        g2PanelRefs = G2PanelRefs(hatch, controller.body)
+        zonesContent.addView(hatch.root)
+        zonesContent.addView(g1CommandProgressCard())
+        zonesContent.addView(controller.root)
+        settingsCoordinator.updateSnapshot(latestG2Settings)
+        settingsCoordinator.updateCommandFeed(latestCommand, commandHistory)
+    }
 
-        zonesContent.addView(stageCard())
+    private fun renderG2Panel() {
+        val refs = g2PanelRefs ?: return
+        val snapshot = latestSnapshot?.snapshot?.greenhouse2
+        when (snapshot?.mode?.trim()?.lowercase(Locale.ROOT)) {
+            "manual", "ручний" -> g2ModeIsManualState.value = true
+            "auto", "авто" -> g2ModeIsManualState.value = false
+        }
+        val modeLabel = prettyMode(snapshot?.mode)
+        val stateLabel = prettyState(snapshot?.state)
+        applyHomeChipStyle(refs.zone.modeChip, modeLabel, modeBadgeColor(snapshot?.mode))
+        refs.zone.status.text = "Стан: $stateLabel"
+        refs.zone.temperature.text = formatMetricC(snapshot?.temp)
+        refs.zone.humidity.text = formatPercent(snapshot?.humidity)
+        refs.zone.lastAction.text = snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "—"
+        refs.zone.level.text = formatMetricC(snapshot?.level)
+        refs.controllerBody.text = buildString {
+            appendLine("Режим: ${prettyMode(snapshot?.mode)}")
+            appendLine("Стан: ${prettyState(snapshot?.state)}")
+            appendLine("Остання дія: ${snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "—"}")
+            appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
+            append("URL: ${snapshot?.routerUrl ?: "—"}")
+        }
+        g2SettingsCoordinator?.updateSnapshot(latestG2Settings)
+        g2SettingsCoordinator?.updateCommandFeed(latestCommand, commandHistory)
     }
 
     private fun buildTempNodeZones() {
         val snapshot = latestSnapshot?.snapshot?.temperatureNode
 
-        zonesContent.addView(tempProbeCard("T3 / Термостат", snapshot?.sensor1))
-        zonesContent.addView(tempProbeCard("T3-2 / Теплоносій", snapshot?.sensor2))
-        zonesContent.addView(
-            noteCard(
-                buildString {
-                    appendLine("Температурний вузол")
-                    appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
-                    appendLine("URL: ${snapshot?.routerUrl ?: "--"}")
-                    appendLine("RSSI: ${snapshot?.wifiRssi?.toString() ?: "--"}")
-                    append("Примітка: ${snapshot?.note ?: "--"}")
-                },
-            ),
-        )
+        zonesContent.addView(darkTempProbeCard("T3 / Термостат", snapshot?.sensor1))
+        zonesContent.addView(darkTempProbeCard("T3-2 / Теплоносій", snapshot?.sensor2))
+        val nodeCard = g1InfoCard("Температурний вузол")
+        nodeCard.body.text = buildString {
+            appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
+            appendLine("URL: ${snapshot?.routerUrl ?: "—"}")
+            appendLine("RSSI: ${snapshot?.wifiRssi?.toString() ?: "—"}")
+            append("Примітка: ${snapshot?.note ?: "—"}")
+        }
+        zonesContent.addView(nodeCard.root)
     }
 
     private fun refreshLiveState(allowBootstrap: Boolean) {
@@ -498,12 +1150,13 @@ class MainActivity : Activity() {
         latestConfig = BridgeStore.loadConfigSnapshot(this)
         latestCommand = BridgeStore.loadCommandState(this)
         commandHistory = BridgeStore.loadCommandHistory(this)
+        updateTimedCommandFeed(latestCommand, commandHistory)
 
         renderHome()
         renderBridgeCard()
         renderCommands()
         if (currentMainScreen == "zones") {
-            showZoneTab(currentZoneTab)
+            refreshVisibleZoneContent()
         }
 
         if (latestSnapshot == null && allowBootstrap) {
@@ -516,7 +1169,7 @@ class MainActivity : Activity() {
                             renderBridgeCard()
                             renderCommands()
                             if (currentMainScreen == "zones") {
-                                showZoneTab(currentZoneTab)
+                                refreshVisibleZoneContent()
                             }
                         }
                     }
@@ -541,7 +1194,7 @@ class MainActivity : Activity() {
                             preferFresh = false,
                         )
                         if (currentMainScreen == "zones") {
-                            showZoneTab(currentZoneTab)
+                            refreshVisibleZoneContent()
                         }
                     }
                 },
@@ -564,7 +1217,10 @@ class MainActivity : Activity() {
                     container.post {
                         latestCommand = latest
                         commandHistory = history
+                        updateTimedCommandFeed(latest, history)
                         renderCommands()
+                        g1SettingsCoordinator?.updateCommandFeed(latest, history)
+                        g2SettingsCoordinator?.updateCommandFeed(latest, history)
                     }
                 },
                 onError = { error ->
@@ -599,6 +1255,42 @@ class MainActivity : Activity() {
                 },
             )
         }
+
+        if (firebaseG1SettingsSubscription == null) {
+            firebaseG1SettingsSubscription = FirebaseG1SettingsRepository.observe(
+                context = this,
+                onSnapshot = { snapshot ->
+                    container.post {
+                        latestG1Settings = snapshot
+                        g1SettingsCoordinator?.updateSnapshot(snapshot)
+                    }
+                },
+                onError = {
+                    container.post {
+                        latestG1Settings = null
+                        g1SettingsCoordinator?.updateSnapshot(null)
+                    }
+                },
+            )
+        }
+
+        if (firebaseG2SettingsSubscription == null) {
+            firebaseG2SettingsSubscription = FirebaseG2SettingsRepository.observe(
+                context = this,
+                onSnapshot = { snapshot ->
+                    container.post {
+                        latestG2Settings = snapshot
+                        g2SettingsCoordinator?.updateSnapshot(snapshot)
+                    }
+                },
+                onError = {
+                    container.post {
+                        latestG2Settings = null
+                        g2SettingsCoordinator?.updateSnapshot(null)
+                    }
+                },
+            )
+        }
     }
 
     private fun stopFirebaseObservation() {
@@ -608,6 +1300,10 @@ class MainActivity : Activity() {
         firebaseCommandSubscription = null
         firebaseSystemStatusSubscription?.close()
         firebaseSystemStatusSubscription = null
+        firebaseG1SettingsSubscription?.close()
+        firebaseG1SettingsSubscription = null
+        firebaseG2SettingsSubscription?.close()
+        firebaseG2SettingsSubscription = null
     }
 
     private fun renderHome() {
@@ -617,34 +1313,38 @@ class MainActivity : Activity() {
         when (cached?.source) {
             "telegram_bridge" -> {
                 homeStatusChip.text = "● Підключено"
+                homeStatusChip.setTextColor(homeSuccess)
                 homeUpdatedChip.text = formatUpdated(cached.updatedAtMs)
-                applyChipStyle(homeBridgeChip, "Bridge OK", greenSoft, greenDark)
+                applyHomeChipStyle(homeBridgeChip, "Bridge OK", homeSuccess)
             }
             "firebase_rtdb" -> {
                 if (isSnapshotStale(cached)) {
                     homeStatusChip.text = "● Firebase stale"
+                    homeStatusChip.setTextColor(homeAccent)
                     homeUpdatedChip.text = "${formatUpdated(cached.updatedAtMs)} • Дані застарілі"
-                    applyChipStyle(homeBridgeChip, "RTDB stale", orangeSoft, orange)
+                    applyHomeChipStyle(homeBridgeChip, "RTDB stale", homeAccent)
                 } else {
                     homeStatusChip.text = "● Firebase"
+                    homeStatusChip.setTextColor(homeSuccess)
                     homeUpdatedChip.text = formatUpdated(cached.updatedAtMs)
-                    applyChipStyle(homeBridgeChip, "RTDB live", greenSoft, greenDark)
+                    applyHomeChipStyle(homeBridgeChip, "RTDB live", homeSuccess)
                 }
             }
             "legacy_http_bootstrap" -> {
                 homeStatusChip.text = "● Локально"
+                homeStatusChip.setTextColor(homeAccent)
                 homeUpdatedChip.text = formatUpdated(cached.updatedAtMs)
-                applyChipStyle(homeBridgeChip, "HTTP fallback", purpleSoft, purple)
+                applyHomeChipStyle(homeBridgeChip, "HTTP fallback", homeAccent)
             }
             else -> {
                 val hasAccess = TelegramNotificationSync.hasAccess(this)
                 homeStatusChip.text = if (hasAccess) "● Очікуємо міст" else "● Немає доступу"
+                homeStatusChip.setTextColor(if (hasAccess) homeSecondary else homeError)
                 homeUpdatedChip.text = "Оновлення ще не було"
-                applyChipStyle(
+                applyHomeChipStyle(
                     homeBridgeChip,
                     if (hasAccess) "Чекаю snapshot" else "Telegram off",
-                    if (hasAccess) greenSoft else orangeSoft,
-                    if (hasAccess) greenDark else orange,
+                    if (hasAccess) homeSecondary else homeError,
                 )
             }
         }
@@ -652,38 +1352,67 @@ class MainActivity : Activity() {
         renderSystemStatusCards()
 
         if (snapshot == null) {
-            homeG1Card.chip?.text = "—"
+            homeG1Card.chip?.let { applyHomeChipStyle(it, "—", homeSecondary) }
             homeG1Card.line1.text = "Ще немає даних."
             homeG1Card.line2.visibility = View.GONE
             homeG1Card.footer.text = "Стан: —    Аларм: —"
 
-            homeG2Card.chip?.text = "—"
+            homeG2Card.chip?.let { applyHomeChipStyle(it, "—", homeSecondary) }
             homeG2Card.line1.text = "Ще немає даних."
             homeG2Card.line2.visibility = View.GONE
             homeG2Card.footer.text = "Стан: —    Аларм: —"
 
+            homeTempCard.chip?.let { applyHomeChipStyle(it, "—", homeSecondary) }
             homeTempCard.line1.text = "Ще немає даних."
             homeTempCard.line2.visibility = View.GONE
             homeTempCard.footer.text = "Стан: —    Помилок: —"
             return
         }
 
-        homeG1Card.chip?.text = prettyMode(snapshot.greenhouse1.mode)
-        homeG1Card.line1.text = "Z1   🌡  ${formatMetricC(snapshot.greenhouse1.zone1.temp)}      💧  ${formatPercent(snapshot.greenhouse1.zone1.humidity)}"
-        homeG1Card.line2.text = "Z2   🌡  ${formatMetricC(snapshot.greenhouse1.zone2.temp)}      💧  ${formatPercent(snapshot.greenhouse1.zone2.humidity)}"
+        homeG1Card.chip?.let { applyHomeChipStyle(it, prettyMode(snapshot.greenhouse1.mode), modeBadgeColor(snapshot.greenhouse1.mode)) }
+        homeG1Card.line1.text = homeMetricLine(
+            "Z1",
+            formatMetricC(snapshot.greenhouse1.zone1.temp),
+            formatPercent(snapshot.greenhouse1.zone1.humidity),
+        )
+        homeG1Card.line2.text = homeMetricLine(
+            "Z2",
+            formatMetricC(snapshot.greenhouse1.zone2.temp),
+            formatPercent(snapshot.greenhouse1.zone2.humidity),
+        )
         homeG1Card.line2.visibility = View.VISIBLE
         homeG1Card.footer.text = "Стан: ${prettyState(snapshot.greenhouse1.zone1.state)} / ${prettyState(snapshot.greenhouse1.zone2.state)}    Аларм: ${prettyAlarm(snapshot.greenhouse1.alarm)}"
+        val g1HasAlarm = !snapshot.greenhouse1.alarm.isNullOrBlank() && !isAlarmNormal(snapshot.greenhouse1.alarm)
+        homeG1Card.footer.setTextColor(if (g1HasAlarm) homeError else homeSecondary)
 
-        homeG2Card.chip?.text = prettyMode(snapshot.greenhouse2.mode)
-        homeG2Card.line1.text = "G2   🌡  ${formatMetricC(snapshot.greenhouse2.temp)}      💧  ${formatPercent(snapshot.greenhouse2.humidity)}"
+        homeG2Card.chip?.let { applyHomeChipStyle(it, prettyMode(snapshot.greenhouse2.mode), modeBadgeColor(snapshot.greenhouse2.mode)) }
+        homeG2Card.line1.text = homeMetricLine(
+            "G2",
+            formatMetricC(snapshot.greenhouse2.temp),
+            formatPercent(snapshot.greenhouse2.humidity),
+        )
         homeG2Card.line2.visibility = View.GONE
-        homeG2Card.footer.text = "Стан: ${prettyState(snapshot.greenhouse2.state)}    Аларм: ${if ((snapshot.greenhouse2.sensorErrors ?: 0) > 0) "Помилка" else "Норма ✅"}"
+        val g2HasErrors = (snapshot.greenhouse2.sensorErrors ?: 0) > 0
+        homeG2Card.footer.text = "Стан: ${prettyState(snapshot.greenhouse2.state)}    Аларм: ${if (g2HasErrors) "Помилка" else "Норма ✅"}"
+        homeG2Card.footer.setTextColor(if (g2HasErrors) homeError else homeSecondary)
 
-        homeTempCard.line1.text = "T3     🌡  ${formatMetricC(snapshot.temperatureNode.sensor1.temp)}      💧  ${formatPercent(snapshot.temperatureNode.sensor1.humidity)}"
-        homeTempCard.line2.text = "T3-2  🌡  ${formatMetricC(snapshot.temperatureNode.sensor2.temp)}      💧  ${formatPercent(snapshot.temperatureNode.sensor2.humidity)}"
+        homeTempCard.line1.text = homeMetricLine(
+            "T3",
+            formatMetricC(snapshot.temperatureNode.sensor1.temp),
+            formatPercent(snapshot.temperatureNode.sensor1.humidity),
+        )
+        homeTempCard.line2.text = homeMetricLine(
+            "T3-2",
+            formatMetricC(snapshot.temperatureNode.sensor2.temp),
+            formatPercent(snapshot.temperatureNode.sensor2.humidity),
+        )
         homeTempCard.line2.visibility = View.VISIBLE
         val errors = listOfNotNull(snapshot.temperatureNode.sensor1.errors, snapshot.temperatureNode.sensor2.errors).sum()
         homeTempCard.footer.text = "Стан: ${snapshot.temperatureNode.sensor1.state ?: snapshot.temperatureNode.note ?: "Норма ✅"}    Помилок: $errors"
+        homeTempCard.chip?.let {
+            applyHomeChipStyle(it, if (errors == 0) "OK" else "$errors пом.", if (errors == 0) homeSuccess else homeError)
+        }
+        homeTempCard.footer.setTextColor(if (errors == 0) homeSecondary else homeError)
     }
 
     private fun renderSystemStatusCards() {
@@ -693,22 +1422,33 @@ class MainActivity : Activity() {
 
     private fun renderWatchdogCard(status: WatchdogStatus?, alerts: List<WatchdogAlert>?) {
         if (status == null && alerts == null) {
-            homeWatchdogCard.chip?.text = "—"
+            homeWatchdogCard.chip?.let { applyHomeChipStyle(it, "—", homeSecondary) }
+            setHomeCardAccent(homeWatchdogCard, homeSecondary)
             homeWatchdogCard.line1.text = "Дані ще не отримані"
             homeWatchdogCard.line2.visibility = View.GONE
             homeWatchdogCard.footer.text = "Очікуємо Firebase snapshot."
+            homeWatchdogCard.footer.setTextColor(homeSecondary)
             return
         }
 
-        homeWatchdogCard.chip?.text = when (status?.online) {
+        val onlineLabel = when (status?.online) {
             true -> "online"
             false -> "offline"
             null -> "—"
         }
+        val onlineAccent = when (status?.online) {
+            true -> homeSuccess
+            false -> homeError
+            null -> homeSecondary
+        }
+        homeWatchdogCard.chip?.let { applyHomeChipStyle(it, onlineLabel, onlineAccent) }
         homeWatchdogCard.line1.text = "online: ${booleanLabel(status?.online)}    MQTT: ${booleanLabel(status?.mqttConnected)}"
         val activeCount = status?.activeAlertsCount ?: alerts.orEmpty().size
         homeWatchdogCard.line2.text = "active_alerts_count: $activeCount"
         homeWatchdogCard.line2.visibility = View.VISIBLE
+        val alertAccent = if (activeCount > 0) homeError else homeSecondary
+        setHomeCardAccent(homeWatchdogCard, alertAccent)
+        homeWatchdogCard.line2.setTextColor(if (activeCount > 0) alertAccent else homeText)
         homeWatchdogCard.footer.text = if (alerts.isNullOrEmpty()) {
             "Аварій не виявлено"
         } else {
@@ -719,11 +1459,12 @@ class MainActivity : Activity() {
                 "$severity · $summary · $device"
             }
         }
+        homeWatchdogCard.footer.setTextColor(if (activeCount > 0) alertAccent else homeSecondary)
     }
 
     private fun renderAdvisorCard(status: AdvisorStatus?, report: AdvisorReport?) {
         if (status == null && report == null) {
-            homeAdvisorCard.chip?.text = "—"
+            homeAdvisorCard.chip?.let { applyHomeChipStyle(it, "openai", homeAccent) }
             homeAdvisorCard.line1.text = "Дані ще не отримані"
             homeAdvisorCard.line2.visibility = View.GONE
             homeAdvisorCard.footer.text = "Очікуємо Firebase snapshot."
@@ -731,8 +1472,8 @@ class MainActivity : Activity() {
         }
 
         val source = report?.source ?: status?.source ?: "—"
-        homeAdvisorCard.chip?.text = source
-        homeAdvisorCard.line1.text = "Оновлено: ${report?.updatedAt ?: status?.updatedAt ?: "—"}"
+        homeAdvisorCard.chip?.let { applyHomeChipStyle(it, "openai", homeAccent) }
+        homeAdvisorCard.line1.text = "Статус: ${status?.severity ?: source}    Оновлено: ${report?.updatedAt ?: status?.updatedAt ?: "—"}"
         homeAdvisorCard.line2.text =
             "weather: ${booleanLabel(report?.weatherAvailable)}    greenhouse: ${booleanLabel(report?.greenhouseStateAvailable)}"
         homeAdvisorCard.line2.visibility = View.VISIBLE
@@ -753,6 +1494,7 @@ class MainActivity : Activity() {
         } else {
             lines.joinToString("\n")
         }
+        homeAdvisorCard.footer.setTextColor(if (warnings.isEmpty()) homeSecondary else homeAccent)
     }
 
     private fun renderBridgeCard() {
@@ -856,7 +1598,7 @@ class MainActivity : Activity() {
         } else {
             commandHistory.joinToString("\n\n") { formatCommandState(it) }
         }
-        inlineCommandText?.text = formatCommandState(latestCommand)
+        inlineCommandText?.text = formatCompactCommandState(latestCommand)
     }
 
     private fun dispatchCommand(
@@ -865,7 +1607,8 @@ class MainActivity : Activity() {
         label: String,
         mode: String? = null,
         extraParams: Map<String, Any?> = emptyMap(),
-    ) {
+    ): String? {
+        var preparedCommandId: String? = null
         runCatching {
             val prepared = BridgeCommandComposer.prepare(
                 context = this,
@@ -874,6 +1617,7 @@ class MainActivity : Activity() {
                 mode = mode,
                 extraParams = extraParams,
             )
+            preparedCommandId = prepared.cmdId
             Thread {
                 if ((target.startsWith("g1") || target.startsWith("g2")) && FirebaseRuntime.isConfigured(this)) {
                     val firebaseResult = FirebaseG2CommandRepository.enqueue(
@@ -982,6 +1726,7 @@ class MainActivity : Activity() {
 
         refreshLiveState(allowBootstrap = false)
         scheduleLiveRefreshes()
+        return preparedCommandId
     }
 
     private fun dispatchBatch(label: String, commands: List<BatchCommand>) {
@@ -1038,12 +1783,12 @@ class MainActivity : Activity() {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
         }
-        val tempOpen = addEditableField(panel, "Температура відкривання", formatMetric(model.tempOpen))
-        val tempStep = addEditableField(panel, "Крок температури", formatMetric(model.tempStep))
-        val hystClose = addEditableField(panel, "Гістерезис закривання", formatMetric(model.hystClose))
-        val maxTempCap = addEditableField(panel, "Верхня межа", formatMetric(model.maxTempCap))
+        val tempOpen = addG2DarkEditableField(panel, "Температура відкривання", formatMetric(model.tempOpen))
+        val tempStep = addG2DarkEditableField(panel, "Крок температури", formatMetric(model.tempStep))
+        val hystClose = addG2DarkEditableField(panel, "Гістерезис закривання", formatMetric(model.hystClose))
+        val maxTempCap = addG2DarkEditableField(panel, "Верхня межа", formatMetric(model.maxTempCap))
 
-        panel.addView(actionButton("Застосувати", ActionStyle.Primary, 1f) {
+        panel.addView(g1CommandButton("Застосувати", homePrimary, 1f) {
             val params = linkedMapOf<String, Any?>(
                 "tempOpen" to parseDoubleField(tempOpen),
                 "tempStep" to parseDoubleField(tempStep),
@@ -1052,7 +1797,7 @@ class MainActivity : Activity() {
             )
             onApply(params)
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(match(), dp(48)).apply { topMargin = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(match(), dp(46)).apply { topMargin = dp(10) }
         })
         return panel
     }
@@ -1066,18 +1811,18 @@ class MainActivity : Activity() {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
         }
-        val tempOpen = addEditableField(panel, "Температура відкривання", formatMetric(model.tempOpen))
-        val tempStep = addEditableField(panel, "Крок температури", formatMetric(model.tempStep))
-        val hystClose = addEditableField(panel, "Гістерезис закривання", formatMetric(model.hystClose))
-        val maxTempCap = addEditableField(panel, "Верхня межа", formatMetric(model.maxTempCap))
-        val sensorMs = addEditableField(panel, "SensorMs", formatMetric(model.sensorSec))
-        val moveMs = addEditableField(panel, "MoveMs", formatMetric(model.moveSec))
-        val pauseMs = addEditableField(panel, "PauseMs", formatMetric(model.pauseSec))
-        val initCloseMs = addEditableField(panel, "InitCloseMs", formatMetric(model.initCloseSec))
-        val switchMs = addEditableField(panel, "SwitchMs", formatMetric(model.switchSec))
-        val extraCloseMs = addEditableField(panel, "ExtraCloseMs", formatMetric(model.extraCloseSec))
+        val tempOpen = addG2DarkEditableField(panel, "Температура відкривання", formatMetric(model.tempOpen))
+        val tempStep = addG2DarkEditableField(panel, "Крок температури", formatMetric(model.tempStep))
+        val hystClose = addG2DarkEditableField(panel, "Гістерезис закривання", formatMetric(model.hystClose))
+        val maxTempCap = addG2DarkEditableField(panel, "Верхня межа", formatMetric(model.maxTempCap))
+        val sensorMs = addG2DarkEditableField(panel, "SensorMs", formatMetric(model.sensorSec))
+        val moveMs = addG2DarkEditableField(panel, "MoveMs", formatMetric(model.moveSec))
+        val pauseMs = addG2DarkEditableField(panel, "PauseMs", formatMetric(model.pauseSec))
+        val initCloseMs = addG2DarkEditableField(panel, "InitCloseMs", formatMetric(model.initCloseSec))
+        val switchMs = addG2DarkEditableField(panel, "SwitchMs", formatMetric(model.switchSec))
+        val extraCloseMs = addG2DarkEditableField(panel, "ExtraCloseMs", formatMetric(model.extraCloseSec))
 
-        panel.addView(actionButton("Застосувати", ActionStyle.Primary, 1f) {
+        panel.addView(g1CommandButton("Застосувати", homePrimary, 1f) {
             val params = linkedMapOf<String, Any?>(
                 "tempOpen" to parseDoubleField(tempOpen),
                 "tempStep" to parseDoubleField(tempStep),
@@ -1092,7 +1837,7 @@ class MainActivity : Activity() {
             )
             onApply(params)
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(match(), dp(48)).apply { topMargin = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(match(), dp(46)).apply { topMargin = dp(10) }
         })
         return panel
     }
@@ -1185,10 +1930,10 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
         }
-        metrics.addView(metricTile("🌡", temperature, "Темп.", 1f))
-        metrics.addView(metricTile("💧", humidity, "Вологість", 1f))
-        metrics.addView(metricTile("⏸", state, "Стан", 1f))
-        metrics.addView(metricTile("⚙", mode, "Режим", 1f))
+        metrics.addView(g2MetricTile(G1MetricIconKind.Thermometer, temperature, "ТЕМП."))
+        metrics.addView(g2MetricTile(G1MetricIconKind.Droplet, humidity, "ВОЛОГ."))
+        metrics.addView(g2MetricTile(G1MetricIconKind.Status, state, "СТАН", dynamicState = true))
+        metrics.addView(g2MetricTile(G1MetricIconKind.Auto, mode, "РЕЖИМ", dynamicMode = true))
         cardView.addView(metrics)
 
         val row1 = actionRow()
@@ -1204,6 +1949,59 @@ class MainActivity : Activity() {
 
         addAccordion(cardView, parameterTitle, parameterBuilder())
         return cardView
+    }
+
+    private fun g2MetricTile(
+        iconKind: G1MetricIconKind,
+        value: String,
+        label: String,
+        dynamicState: Boolean = false,
+        dynamicMode: Boolean = false,
+    ): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        background = rounded(cardSoft, 18f, line, 1)
+        setPadding(dp(4), dp(9), dp(4), dp(8))
+        layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f).apply {
+            leftMargin = dp(4)
+            rightMargin = dp(4)
+        }
+
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            addView(G1MetricIconView(this@MainActivity, iconKind).apply {
+                val compact = dynamicState || dynamicMode
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(if (compact) 16 else 18),
+                    dp(if (compact) 16 else 18),
+                ).apply {
+                    rightMargin = dp(if (compact) 3 else 5)
+                }
+                when {
+                    dynamicState -> showState(value)
+                    dynamicMode -> showMode(value)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = value
+                setTextColor(dark)
+                textSize = if (dynamicState || dynamicMode) 12f else 14f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                gravity = Gravity.CENTER
+                isSingleLine = true
+            })
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = label
+            setTextColor(gray)
+            textSize = 10f
+            letterSpacing = 0.06f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
+                topMargin = dp(3)
+            }
+        })
     }
 
     private fun tempProbeCard(title: String, probe: TemperatureProbeSnapshot?): View {
@@ -1224,6 +2022,35 @@ class MainActivity : Activity() {
         return cardView
     }
 
+    private fun darkTempProbeCard(title: String, probe: TemperatureProbeSnapshot?): View {
+        val card = g1InfoCard(title)
+        card.body.text = "Останній добрий сигнал: ${probe?.lastGoodAgo ?: "—"}"
+
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
+        }
+        val temperature = g1MetricTile("ТЕМП.", G1MetricIconKind.Thermometer)
+        val humidity = g1MetricTile("ВОЛОГ.", G1MetricIconKind.Droplet)
+        val state = g1MetricTile("СТАН", G1MetricIconKind.Status)
+        val errors = g1MetricTile("ПОМИЛКИ", G1MetricIconKind.Error)
+
+        temperature.value.text = formatMetricC(probe?.temp)
+        humidity.value.text = formatPercent(probe?.humidity)
+        state.value.text = prettyState(probe?.state)
+        state.icon.showState(probe?.state)
+        val errorCount = probe?.errors ?: 0
+        errors.value.text = errorCount.toString()
+        errors.icon.showState(if (errorCount > 0) "error" else "ok")
+
+        metrics.addView(temperature.root)
+        metrics.addView(humidity.root)
+        metrics.addView(state.root)
+        metrics.addView(errors.root)
+        card.root.addView(metrics, 1)
+        return card.root
+    }
+
     private fun noteCard(text: String): View =
         softNote(text).apply {
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
@@ -1236,14 +2063,20 @@ class MainActivity : Activity() {
         }
         val header = TextView(this).apply {
             text = "$title • показати"
-            setTextColor(greenDark)
-            textSize = 17f
+            setTextColor(homeText)
+            textSize = 16f
             setTypeface(Typeface.DEFAULT_BOLD)
-            background = rounded(cardSoft, 22f, line, 1)
-            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = rounded(homeSurface, 18f, homeElevated, 1)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
             layoutParams = LinearLayout.LayoutParams(match(), wrap())
         }
-        val body = softNote(initialLines.joinToString("\n")).apply {
+        val body = TextView(this).apply {
+            text = initialLines.joinToString("\n")
+            setTextColor(homeSecondary)
+            textSize = 11.5f
+            setLineSpacing(dpF(2), 1f)
+            background = rounded(homeElevated, 14f, homePrimary, 1)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
         }
@@ -1289,13 +2122,41 @@ class MainActivity : Activity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun styleSystemBars() {
+        window.statusBarColor = homeBackground
+        window.navigationBarColor = homeBackground
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            window.insetsController?.setSystemBarsAppearance(
+                0,
+                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            )
+        } else {
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility and
+                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv() and
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+        }
+    }
+
     private fun applySystemInsets(root: LinearLayout, bottomNav: View) {
         val navLayoutParams = bottomNav.layoutParams as LinearLayout.LayoutParams
         val baseBottomMargin = navLayoutParams.bottomMargin
+        val baseTopPadding = root.paddingTop
 
         root.setOnApplyWindowInsetsListener { _, insets ->
             val bottomInset = insets.systemWindowInsetBottom
-            navLayoutParams.bottomMargin = baseBottomMargin + bottomInset + dp(52)
+            root.setPadding(
+                root.paddingLeft,
+                baseTopPadding + insets.systemWindowInsetTop,
+                root.paddingRight,
+                root.paddingBottom,
+            )
+            navLayoutParams.bottomMargin = baseBottomMargin + bottomInset
             bottomNav.layoutParams = navLayoutParams
             insets
         }
@@ -1304,27 +2165,40 @@ class MainActivity : Activity() {
     }
 
     private fun buildBottomNav(): View {
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = rounded(card, 28f, line, 1)
-            elevation = dp(8).toFloat()
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
-                leftMargin = dp(12)
-                rightMargin = dp(12)
-                bottomMargin = dp(10)
+        val nav = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(match(), dp(92)).apply {
+                leftMargin = 0
+                rightMargin = 0
+                bottomMargin = dp(8)
             }
         }
 
-        navHome = navItem("Головна", R.drawable.home_cucumber_icon)
-        navZones = navItem("Зони", R.drawable.zones_greenhouse_icon)
+        bottomNavBackground = RaisedBottomNavBackground(this).apply {
+            layoutParams = FrameLayout.LayoutParams(match(), match())
+        }
+        nav.addView(bottomNavBackground)
+
+        val items = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            layoutParams = FrameLayout.LayoutParams(match(), dp(82), Gravity.BOTTOM).apply {
+                leftMargin = dp(18)
+                rightMargin = dp(18)
+            }
+        }
+
+        navHome = navItem("Головна", android.R.drawable.ic_menu_view)
+        navZones = navItem("Зони", android.R.drawable.ic_menu_manage)
         navCommands = navItem("Команди", android.R.drawable.ic_menu_agenda)
         navMore = navItem("Ще", android.R.drawable.ic_menu_more)
 
-        nav.addView(navHome)
-        nav.addView(navZones)
-        nav.addView(navCommands)
-        nav.addView(navMore)
+        items.addView(navHome)
+        items.addView(navZones)
+        items.addView(navCommands)
+        items.addView(navMore)
+        nav.addView(items)
 
         navHome.setOnClickListener { showMainScreen("home") }
         navZones.setOnClickListener { showMainScreen("zones") }
@@ -1334,36 +2208,20 @@ class MainActivity : Activity() {
         return nav
     }
 
-    private fun navItem(text: String, iconRes: Int? = null): TextView =
-        TextView(this).apply {
-            this.text = text
-            gravity = Gravity.CENTER
-            textSize = 12f
-            setTextColor(gray)
-            setLineSpacing(0f, 1f)
-            layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f).apply {
-                leftMargin = dp(4)
-                rightMargin = dp(4)
-            }
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            iconRes?.let { setTopDrawable(it, 26) }
+    private fun navItem(text: String, iconRes: Int): RaisedBottomNavItem =
+        RaisedBottomNavItem(this, text, iconRes).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(78), 1f)
         }
 
-    private fun updateNavSelection(view: TextView, selected: Boolean) {
-        if (selected) {
-            view.background = rounded(purple, 18f, purple, 0)
-            view.setTextColor(Color.WHITE)
-        } else {
-            view.background = rounded(card, 18f, card, 0)
-            view.setTextColor(gray)
-        }
+    private fun updateNavSelection(view: RaisedBottomNavItem, selected: Boolean) {
+        view.setSelectedState(selected, animate = view.isLaidOut)
     }
 
     private fun tabButton(text: String): TextView =
         TextView(this).apply {
             this.text = text
             gravity = Gravity.CENTER
-            textSize = 13f
+            textSize = 14f
             setTextColor(dark)
             setTypeface(Typeface.DEFAULT_BOLD)
             background = rounded(card, 18f, card, 0)
@@ -1373,8 +2231,25 @@ class MainActivity : Activity() {
             }
         }
 
-    private fun updateTabSelection(view: TextView, selected: Boolean) {
-        if (selected) {
+    private fun applyZonesScreenTheme(darkG1: Boolean) {
+        zonesScreen.setBackgroundColor(if (darkG1) homeBackground else bg)
+        zonesTitle.setTextColor(if (darkG1) homeText else dark)
+        zonesTabsCard.background = if (darkG1) {
+            rounded(homeSurface, 24f, homeElevated, 1)
+        } else {
+            rounded(card, 24f, line, 1)
+        }
+    }
+
+    private fun updateTabSelection(view: TextView, selected: Boolean, darkG1: Boolean) {
+        if (darkG1) {
+            view.background = if (selected) {
+                rounded(homePrimary, 16f, homePrimary, 0)
+            } else {
+                rounded(homeSurface, 16f, homeSurface, 0)
+            }
+            view.setTextColor(if (selected) Color.WHITE else homeInactive)
+        } else if (selected) {
             view.background = rounded(green, 16f, green, 0)
             view.setTextColor(Color.WHITE)
         } else {
@@ -1390,9 +2265,24 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(16), dp(16), dp(16))
         }
 
+    private fun homeScreenColumn(): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap())
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+
     private fun scrollWrap(content: View): ScrollView =
         ScrollView(this).apply {
             setBackgroundColor(bg)
+            layoutParams = LinearLayout.LayoutParams(match(), match())
+            isFillViewport = true
+            addView(content)
+        }
+
+    private fun homeScrollWrap(content: View): ScrollView =
+        ScrollView(this).apply {
+            setBackgroundColor(homeBackground)
             layoutParams = LinearLayout.LayoutParams(match(), match())
             isFillViewport = true
             addView(content)
@@ -1413,6 +2303,26 @@ class MainActivity : Activity() {
             setTextColor(dark)
             textSize = 22f
             setTypeface(Typeface.DEFAULT_BOLD)
+        })
+    }
+
+    private fun addHomeTitle(parent: LinearLayout, text: String) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            setTextColor(homeText)
+            textSize = 21f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            letterSpacing = 0.01f
+        })
+    }
+
+    private fun addHomeSection(parent: LinearLayout, text: String) {
+        parent.addView(TextView(this).apply {
+            this.text = text
+            setTextColor(homeText)
+            textSize = 16f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(18) }
         })
     }
 
@@ -1490,13 +2400,23 @@ class MainActivity : Activity() {
             setLineSpacing(dpF(2), 1f)
         }
 
-    private fun overviewTile(title: String, chipText: String?, headerImageRes: Int? = null): OverviewCardRefs {
+    private fun overviewTile(title: String, chipText: String?, accentColor: Int): OverviewCardRefs {
         val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = rounded(homeSurface, 16f, homeElevated, 1)
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+        }
+
+        val accent = View(this).apply {
+            background = rounded(accentColor, 3f, accentColor, 0)
+            layoutParams = LinearLayout.LayoutParams(dp(3), match())
+        }
+        root.addView(accent)
+
+        val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(card, 4f, line, 1)
-            elevation = dp(2).toFloat()
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(10) }
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
         }
 
         val topRow = LinearLayout(this).apply {
@@ -1507,7 +2427,7 @@ class MainActivity : Activity() {
 
         val titleView = TextView(this).apply {
             text = title
-            setTextColor(dark)
+            setTextColor(homeText)
             textSize = 16f
             setTypeface(Typeface.DEFAULT_BOLD)
             layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
@@ -1515,25 +2435,17 @@ class MainActivity : Activity() {
         topRow.addView(titleView)
 
         val chipView = chipText?.let {
-            statusChip(it, greenSoft, greenDark).apply {
-                textSize = 12f
-                setPadding(dp(10), dp(6), dp(10), dp(6))
+            statusChip(it, homeElevated, accentColor).apply {
+                textSize = 10f
+                setPadding(dp(9), dp(5), dp(9), dp(5))
             }.also { topRow.addView(it) }
         }
-        root.addView(topRow)
+        body.addView(topRow)
 
         val contentRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.TOP
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
-        }
-
-        if (headerImageRes != null) {
-            contentRow.addView(mediaImage(headerImageRes, 80).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(80), dp(80)).apply {
-                    rightMargin = dp(14)
-                }
-            })
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(9) }
         }
 
         val textColumn = LinearLayout(this).apply {
@@ -1542,30 +2454,31 @@ class MainActivity : Activity() {
         }
 
         val line1 = TextView(this).apply {
-            setTextColor(blue)
-            textSize = 16f
-            setTypeface(Typeface.DEFAULT_BOLD)
+            setTextColor(homeText)
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT, Typeface.NORMAL)
             layoutParams = LinearLayout.LayoutParams(match(), wrap())
         }
         val line2 = TextView(this).apply {
-            setTextColor(blue)
-            textSize = 16f
-            setTypeface(Typeface.DEFAULT_BOLD)
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(4) }
+            setTextColor(homeText)
+            textSize = 14f
+            setTypeface(Typeface.DEFAULT, Typeface.NORMAL)
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(3) }
         }
         val footer = TextView(this).apply {
-            setTextColor(dark)
-            textSize = 14f
-            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+            setTextColor(homeSecondary)
+            textSize = 12f
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(7) }
         }
 
         textColumn.addView(line1)
         textColumn.addView(line2)
         textColumn.addView(footer)
         contentRow.addView(textColumn)
-        root.addView(contentRow)
+        body.addView(contentRow)
+        root.addView(body)
 
-        return OverviewCardRefs(root, titleView, chipView, line1, line2, footer)
+        return OverviewCardRefs(root, accent, titleView, chipView, line1, line2, footer)
     }
 
     private fun statusChip(text: String, fill: Int, textColor: Int): TextView =
@@ -1586,6 +2499,16 @@ class MainActivity : Activity() {
         view.background = rounded(fill, 20f, fill, 0)
     }
 
+    private fun applyHomeChipStyle(view: TextView, text: String, accentColor: Int) {
+        view.text = text
+        view.setTextColor(accentColor)
+        view.background = rounded(homeElevated, 20f, accentColor, 1)
+    }
+
+    private fun setHomeCardAccent(card: OverviewCardRefs, accentColor: Int) {
+        card.accent.background = rounded(accentColor, 3f, accentColor, 0)
+    }
+
     private fun actionRow(): LinearLayout =
         LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1601,7 +2524,7 @@ class MainActivity : Activity() {
         TextView(this).apply {
             this.text = text
             gravity = Gravity.CENTER
-            textSize = 13f
+            textSize = 14f
             setTypeface(Typeface.DEFAULT_BOLD)
             minLines = 2
             val homeIconRes =
@@ -1666,7 +2589,7 @@ class MainActivity : Activity() {
             addView(TextView(this@MainActivity).apply {
                 this.text = text
                 gravity = Gravity.CENTER
-                textSize = 12f
+                textSize = 14f
                 setTypeface(Typeface.DEFAULT_BOLD)
                 setTextColor(if (style == ActionStyle.HomeDanger) red else dark)
             })
@@ -1724,9 +2647,57 @@ class MainActivity : Activity() {
         return input
     }
 
+    private fun addG2DarkEditableField(parent: LinearLayout, label: String, value: String): EditText {
+        parent.addView(TextView(this).apply {
+            text = label
+            setTextColor(homeSecondary)
+            textSize = 11f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
+        })
+        val input = EditText(this).apply {
+            setText(value)
+            setTextColor(homeText)
+            setHintTextColor(homeSecondary)
+            textSize = 13f
+            background = rounded(homeElevated, 12f, homePrimary, 1)
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(4) }
+        }
+        parent.addView(input)
+        return input
+    }
+
     private fun parseDoubleField(field: EditText): Double? {
         val raw = field.text?.toString()?.trim().orEmpty().replace(',', '.')
         return raw.toDoubleOrNull()
+    }
+
+    private fun homeMetricLine(device: String, temperature: String, humidity: String): CharSequence {
+        return SpannableStringBuilder().apply {
+            appendHomeMetricPart(device, homeSecondary, 0.9f, Typeface.BOLD)
+            append("   ")
+            appendHomeMetricPart("Темп. ", homeSecondary, 0.78f)
+            appendHomeMetricPart(temperature, homeText, 1f, Typeface.BOLD)
+            append("   ")
+            appendHomeMetricPart("Волог. ", homeSecondary, 0.78f)
+            appendHomeMetricPart(humidity, homeText, 1f, Typeface.BOLD)
+        }
+    }
+
+    private fun SpannableStringBuilder.appendHomeMetricPart(
+        value: String,
+        color: Int,
+        relativeSize: Float,
+        style: Int = Typeface.NORMAL,
+    ) {
+        val start = length
+        append(value)
+        setSpan(ForegroundColorSpan(color), start, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(RelativeSizeSpan(relativeSize), start, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (style != Typeface.NORMAL) {
+            setSpan(StyleSpan(style), start, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
     }
 
     private fun formatMetric(value: Double?): String {
@@ -1763,6 +2734,19 @@ class MainActivity : Activity() {
             append(formatUpdated(state.updatedAtMs))
             append("\n\nЕтапи:\n")
             append(formatCommandStages(state))
+        }
+    }
+
+    private fun formatCompactCommandState(state: BridgeCommandState?): String {
+        if (state == null) return "Команд ще не було."
+        return buildString {
+            append(commandStatusLabel(state.status))
+            state.target?.let { append("  •  $it") }
+            append('\n')
+            append(formatUpdated(state.updatedAtMs))
+            val stages = state.history.map { it.status }.ifEmpty { listOf(state.status) }
+            append("\nЕтапи: ")
+            append(stages.takeLast(5).joinToString(" → "))
         }
     }
 
@@ -1838,6 +2822,9 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isAlarmNormal(value: String?): Boolean =
+        value?.trim()?.lowercase(Locale.ROOT) in setOf("норма", "ok", "normal")
+
     private fun prettyRouter(value: String?): String {
         return when (value?.trim()?.lowercase(Locale.ROOT)) {
             "ok", "connected", "підключено" -> "підключено"
@@ -1878,6 +2865,15 @@ class MainActivity : Activity() {
             }
         }
 
+    private fun lightButtonText(accent: Int): Int {
+        val amount = 0.38f
+        return Color.rgb(
+            (Color.red(accent) + (Color.red(homeText) - Color.red(accent)) * amount).toInt(),
+            (Color.green(accent) + (Color.green(homeText) - Color.green(accent)) * amount).toInt(),
+            (Color.blue(accent) + (Color.blue(homeText) - Color.blue(accent)) * amount).toInt(),
+        )
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun dpF(value: Int): Float = value * resources.displayMetrics.density
@@ -1888,11 +2884,45 @@ class MainActivity : Activity() {
 
     private data class OverviewCardRefs(
         val root: LinearLayout,
+        val accent: View,
         val title: TextView,
         val chip: TextView?,
         val line1: TextView,
         val line2: TextView,
         val footer: TextView,
+    )
+
+    private data class G1MetricTileRefs(
+        val root: View,
+        val value: TextView,
+        val icon: G1MetricIconView,
+    )
+
+    private data class G1ZoneCardRefs(
+        val root: LinearLayout,
+        val modeChip: TextView,
+        val status: TextView,
+        val temperature: TextView,
+        val humidity: TextView,
+        val lastAction: TextView,
+        val level: TextView,
+    )
+
+    private data class G1PanelRefs(
+        val zone1: G1ZoneCardRefs,
+        val zone2: G1ZoneCardRefs,
+        val shadeBody: TextView,
+        val controllerBody: TextView,
+    )
+
+    private data class G2PanelRefs(
+        val zone: G1ZoneCardRefs,
+        val controllerBody: TextView,
+    )
+
+    private data class G1InfoCardRefs(
+        val root: LinearLayout,
+        val body: TextView,
     )
 
     private data class AccordionRefs(

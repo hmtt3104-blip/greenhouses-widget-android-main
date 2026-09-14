@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/widgetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_widget_root"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="10dp"
+    tools:ignore="UseAppTint">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -17,7 +19,8 @@
             android:id="@+id/imgHeaderGreenhouse"
             android:layout_width="92dp"
             android:layout_height="92dp"
-            android:src="@drawable/widget_greenhouse" />
+            android:src="@drawable/widget_greenhouse"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -31,7 +34,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Теплиці"
-                android:textColor="#143B27"
+                android:textColor="#E7ECF5"
                 android:textSize="23sp"
                 android:textStyle="bold" />
 
@@ -41,15 +44,20 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:text="G1 АВТО / G2 АВТО / Т3"
-                android:textColor="#6F8076"
+                android:textColor="#9AA6B8"
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <ImageView
+        <TextView
             android:id="@+id/btnOpenWeb"
-            android:layout_width="128dp"
+            android:layout_width="104dp"
             android:layout_height="44dp"
-            android:src="@drawable/btn_open_web" />
+            android:background="@drawable/import_button_secondary"
+            android:gravity="center"
+            android:text="Відкрити"
+            android:textColor="#55D6FF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
@@ -79,7 +87,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="G1 Z1"
-                    android:textColor="#173C2A"
+                    android:textColor="#E7ECF5"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -92,7 +100,7 @@
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:text="ПАУЗА"
-                    android:textColor="#1F6B45"
+                    android:textColor="#55D6FF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -116,7 +124,8 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@drawable/ic_temp_orange" />
+                        android:src="@drawable/ic_temp_orange"
+                        android:tint="#55D6FF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -128,7 +137,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Темп."
-                            android:textColor="#8D5A28"
+                            android:textColor="#9AA6B8"
                             android:textSize="11sp" />
 
                         <TextView
@@ -136,7 +145,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="23.3°"
-                            android:textColor="#C25E14"
+                            android:textColor="#E7ECF5"
                             android:textSize="24sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -155,7 +164,8 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@drawable/ic_humidity_blue" />
+                        android:src="@drawable/ic_humidity_blue"
+                        android:tint="#55D6FF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -167,7 +177,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Волог."
-                            android:textColor="#286E9E"
+                            android:textColor="#9AA6B8"
                             android:textSize="11sp" />
 
                         <TextView
@@ -175,7 +185,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="84.9%"
-                            android:textColor="#1474B8"
+                            android:textColor="#E7ECF5"
                             android:textSize="24sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -202,7 +212,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="G1 Z2"
-                    android:textColor="#173C2A"
+                    android:textColor="#E7ECF5"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -215,7 +225,7 @@
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:text="ПАУЗА"
-                    android:textColor="#1F6B45"
+                    android:textColor="#55D6FF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -239,7 +249,8 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@drawable/ic_temp_orange" />
+                        android:src="@drawable/ic_temp_orange"
+                        android:tint="#55D6FF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -251,7 +262,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Темп."
-                            android:textColor="#8D5A28"
+                            android:textColor="#9AA6B8"
                             android:textSize="11sp" />
 
                         <TextView
@@ -259,7 +270,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="22.8°"
-                            android:textColor="#C25E14"
+                            android:textColor="#E7ECF5"
                             android:textSize="24sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -278,7 +289,8 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@drawable/ic_humidity_blue" />
+                        android:src="@drawable/ic_humidity_blue"
+                        android:tint="#55D6FF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -290,7 +302,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Волог."
-                            android:textColor="#286E9E"
+                            android:textColor="#9AA6B8"
                             android:textSize="11sp" />
 
                         <TextView
@@ -298,7 +310,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="77.1%"
-                            android:textColor="#1474B8"
+                            android:textColor="#E7ECF5"
                             android:textSize="24sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -325,7 +337,7 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="G2"
-                    android:textColor="#173C2A"
+                    android:textColor="#E7ECF5"
                     android:textSize="18sp"
                     android:textStyle="bold" />
 
@@ -338,7 +350,7 @@
                     android:paddingTop="4dp"
                     android:paddingBottom="4dp"
                     android:text="ПАУЗА"
-                    android:textColor="#1F6B45"
+                    android:textColor="#55D6FF"
                     android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
@@ -362,7 +374,8 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@drawable/ic_temp_orange" />
+                        android:src="@drawable/ic_temp_orange"
+                        android:tint="#55D6FF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -374,7 +387,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Темп."
-                            android:textColor="#8D5A28"
+                            android:textColor="#9AA6B8"
                             android:textSize="11sp" />
 
                         <TextView
@@ -382,7 +395,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="26°"
-                            android:textColor="#C25E14"
+                            android:textColor="#E7ECF5"
                             android:textSize="24sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -401,7 +414,8 @@
                     <ImageView
                         android:layout_width="18dp"
                         android:layout_height="18dp"
-                        android:src="@drawable/ic_humidity_blue" />
+                        android:src="@drawable/ic_humidity_blue"
+                        android:tint="#55D6FF" />
 
                     <LinearLayout
                         android:layout_width="wrap_content"
@@ -413,7 +427,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Волог."
-                            android:textColor="#286E9E"
+                            android:textColor="#9AA6B8"
                             android:textSize="11sp" />
 
                         <TextView
@@ -421,7 +435,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="37.8%"
-                            android:textColor="#1474B8"
+                            android:textColor="#E7ECF5"
                             android:textSize="24sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -448,14 +462,15 @@
             <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
-                android:src="@drawable/ic_node_gear" />
+                android:src="@drawable/ic_node_gear"
+                android:tint="#55D6FF" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="Температурний вузол"
-                android:textColor="#173C2A"
+                android:textColor="#E7ECF5"
                 android:textSize="17sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -470,7 +485,8 @@
             <ImageView
                 android:layout_width="16dp"
                 android:layout_height="16dp"
-                android:src="@drawable/ic_node_temp_green" />
+                android:src="@drawable/ic_node_temp_green"
+                android:tint="#55D6FF" />
 
             <TextView
                 android:id="@+id/txtAir1"
@@ -478,7 +494,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="Повітря 1 --° / -- • --"
-                android:textColor="#173C2A"
+                android:textColor="#E7ECF5"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -493,7 +509,8 @@
             <ImageView
                 android:layout_width="16dp"
                 android:layout_height="16dp"
-                android:src="@drawable/ic_node_temp_green" />
+                android:src="@drawable/ic_node_temp_green"
+                android:tint="#55D6FF" />
 
             <TextView
                 android:id="@+id/txtAir2"
@@ -501,7 +518,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="Повітря 2 --° / -- • --"
-                android:textColor="#173C2A"
+                android:textColor="#E7ECF5"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -516,15 +533,16 @@
             <ImageView
                 android:layout_width="16dp"
                 android:layout_height="16dp"
-                android:src="@drawable/ic_node_temp_green" />
+                android:src="@drawable/ic_node_temp_green"
+                android:tint="#55D6FF" />
 
             <TextView
                 android:id="@+id/txtAir3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="РўРµРјРїРµСЂР°С‚СѓСЂР° РЅР°Р·РѕРІРЅС– --В° вЂў --"
-                android:textColor="#173C2A"
+                android:text="Температура зовні --° • --"
+                android:textColor="#E7ECF5"
                 android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -536,7 +554,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
         android:text="Src: Telegram bridge   ● Cmd: executed"
-        android:textColor="#5A6D63"
+        android:textColor="#9AA6B8"
         android:textSize="12sp" />
 
     <TextView
@@ -545,7 +563,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
         android:text="Оновлено 16:01:04"
-        android:textColor="#7A8A82"
+        android:textColor="#9AA6B8"
         android:textSize="12sp" />
 
 </LinearLayout>

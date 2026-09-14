@@ -163,21 +163,21 @@ object GreenhouseWidgetUi {
 
     private fun RemoteViews.applyTempColor(viewId: Int, value: Double?) {
         val color = when {
-            value == null -> "#8E8E8E"
-            value < 16.0 -> "#2D6EA8"
-            value < 28.0 -> "#B65E1E"
-            value < 34.0 -> "#D26A20"
-            else -> "#B33A2D"
+            value == null -> "#9AA6B8"
+            value < 16.0 -> "#55D6FF"
+            value < 28.0 -> "#E7ECF5"
+            value < 34.0 -> "#FFB45C"
+            else -> "#FF6464"
         }
         setInt(viewId, "setTextColor", Color.parseColor(color))
     }
 
     private fun RemoteViews.applyHumidityColor(viewId: Int, value: Double?) {
         val color = when {
-            value == null -> "#8E8E8E"
-            value < 35.0 -> "#C06A22"
-            value < 75.0 -> "#1F6DBC"
-            else -> "#12758A"
+            value == null -> "#9AA6B8"
+            value < 35.0 -> "#FFB45C"
+            value < 75.0 -> "#55D6FF"
+            else -> "#E7ECF5"
         }
         setInt(viewId, "setTextColor", Color.parseColor(color))
     }
@@ -186,22 +186,22 @@ object GreenhouseWidgetUi {
         val normalized = state.orEmpty().trim().lowercase(Locale.ROOT)
         val (backgroundRes, textColor) = when {
             normalized.isBlank() || normalized == "--" || normalized == "..." -> {
-                R.drawable.widget_state_idle to "#31503E"
+                R.drawable.widget_state_idle to "#9AA6B8"
             }
             normalized.contains("error") ||
                 normalized.contains("alarm") ||
                 normalized.contains("fail") ||
                 normalized.contains("помил") -> {
-                R.drawable.widget_state_alert to "#8E2A21"
+                R.drawable.widget_state_alert to "#FF6464"
             }
             normalized.contains("pause") || normalized.contains("пауз") -> {
-                R.drawable.bg_pause_badge to "#1F6B45"
+                R.drawable.bg_pause_badge to "#55D6FF"
             }
             normalized.contains("move") ||
                 normalized.contains("run") ||
                 normalized.contains("manual") ||
                 normalized.contains("руч") -> {
-                R.drawable.widget_state_warn to "#83501A"
+                R.drawable.widget_state_warn to "#55D6FF"
             }
             normalized.contains("open") ||
                 normalized.contains("відкр") ||
@@ -212,9 +212,9 @@ object GreenhouseWidgetUi {
                 normalized.contains("ok") ||
                 normalized.contains("normal") ||
                 normalized.contains("exec") -> {
-                R.drawable.widget_state_good to "#1F6A3B"
+                R.drawable.widget_state_good to "#41C46A"
             }
-            else -> R.drawable.widget_state_idle to "#31503E"
+            else -> R.drawable.widget_state_idle to "#9AA6B8"
         }
 
         setInt(viewId, "setBackgroundResource", backgroundRes)

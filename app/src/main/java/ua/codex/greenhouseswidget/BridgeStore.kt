@@ -139,6 +139,11 @@ object BridgeStore {
                 target = incoming.target ?: current.target,
                 action = incoming.action ?: current.action,
                 firmwareCmd = incoming.firmwareCmd ?: current.firmwareCmd,
+                settingsReadbackVerified = incoming.settingsReadbackVerified
+                    ?: current.settingsReadbackVerified,
+                effectiveSettings = incoming.effectiveSettings.ifEmpty {
+                    current.effectiveSettings
+                },
             )
         }
         val merged = incoming.copy(
@@ -146,6 +151,11 @@ object BridgeStore {
             target = incoming.target ?: current.target,
             action = incoming.action ?: current.action,
             firmwareCmd = incoming.firmwareCmd ?: current.firmwareCmd,
+            settingsReadbackVerified = incoming.settingsReadbackVerified
+                ?: current.settingsReadbackVerified,
+            effectiveSettings = incoming.effectiveSettings.ifEmpty {
+                current.effectiveSettings
+            },
         )
         return merged.withMergedHistory(current)
     }

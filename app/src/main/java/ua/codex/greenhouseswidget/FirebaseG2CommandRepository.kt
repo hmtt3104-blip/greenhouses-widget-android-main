@@ -221,6 +221,11 @@ object FirebaseG2CommandRepository {
             target = target,
             action = action,
             firmwareCmd = deviceState?.optStringOrNull("firmware_cmd"),
+            settingsReadbackVerified = deviceState?.optNullableBoolean("settings_readback_verified"),
+            effectiveSettings = deviceState
+                ?.optJSONObject("effective_settings")
+                ?.toMap()
+                .orEmpty(),
             updatedAtMs = updatedAtMs,
             history = history,
         )
@@ -342,6 +347,11 @@ object FirebaseG2CommandRepository {
             }
         }
         return result
+    }
+
+    private fun JSONObject.optNullableBoolean(key: String): Boolean? {
+        if (!has(key) || isNull(key)) return null
+        return optBoolean(key)
     }
 
     private fun JSONArray.toList(): List<Any?> {

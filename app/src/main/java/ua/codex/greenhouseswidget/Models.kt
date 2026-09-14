@@ -6,6 +6,7 @@ data class ZoneSnapshot(
     val state: String?,
     val level: Double?,
     val closeThreshold: Double?,
+    val lastAction: String?,
 ) {
     companion object {
         val EMPTY = ZoneSnapshot(
@@ -14,6 +15,7 @@ data class ZoneSnapshot(
             state = null,
             level = null,
             closeThreshold = null,
+            lastAction = null,
         )
     }
 }
@@ -223,6 +225,119 @@ data class CachedConfigSnapshot(
     val updatedAtMs: Long,
 )
 
+data class G1ZoneSettingsModel(
+    val openStartTemp: Double,
+    val tempStep: Double,
+    val closeHysteresis: Double,
+    val maxTemp: Double,
+)
+
+data class G1GeneralSettingsModel(
+    val dhtReadSec: Double,
+    val moveSec: Double,
+    val pauseSec: Double,
+    val startupCloseSec: Double,
+    val switchSec: Double,
+    val extraCloseSec: Double,
+    val fullTravelSec: Double,
+    val serviceMotorSec: Double,
+)
+
+data class G1SettingsUnits(
+    val temperature: String,
+    val timers: String,
+)
+
+data class G1SettingsSupport(
+    val zone1: Boolean,
+    val zone2: Boolean,
+    val general: Boolean,
+    val serviceMotor: Boolean,
+    val wind: Boolean,
+    val rain: Boolean,
+    val water: Boolean,
+)
+
+data class G1SettingsSnapshot(
+    val schemaVersion: Int,
+    val source: String,
+    val controllerId: String,
+    val controllerHardware: String?,
+    val routerUrl: String,
+    val updatedAtIso: String,
+    val updatedAtMs: Long,
+    val staleAfterSec: Long,
+    val units: G1SettingsUnits,
+    val supported: G1SettingsSupport,
+    val zone1: G1ZoneSettingsModel,
+    val zone2: G1ZoneSettingsModel,
+    val general: G1GeneralSettingsModel,
+) {
+    fun isUsable(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val ageMs = nowMs - updatedAtMs
+        return schemaVersion == 1 &&
+            source.isNotBlank() &&
+            controllerId == "g1" &&
+            routerUrl.startsWith("http://") &&
+            updatedAtMs > 0L &&
+            ageMs in 0..(staleAfterSec.coerceAtLeast(1L) * 1000L) &&
+            units.temperature == "celsius" &&
+            units.timers == "seconds" &&
+            supported.zone1 &&
+            supported.zone2 &&
+            supported.general &&
+            supported.serviceMotor
+    }
+}
+
+data class G2ZoneSettingsModel(
+    val tempOpen: Double,
+    val tempStep: Double,
+    val hystClose: Double,
+    val maxTempCap: Double,
+)
+
+data class G2GeneralSettingsModel(
+    val sensorSec: Double,
+    val moveSec: Double,
+    val pauseSec: Double,
+    val initCloseSec: Double,
+    val switchSec: Double,
+    val extraCloseSec: Double,
+)
+
+data class G2SettingsSnapshot(
+    val schemaVersion: Int,
+    val source: String,
+    val controllerId: String,
+    val controllerHardware: String?,
+    val routerUrl: String,
+    val updatedAtIso: String,
+    val updatedAtMs: Long,
+    val staleAfterSec: Long,
+    val temperatureUnit: String,
+    val timerUnit: String,
+    val zoneSupported: Boolean,
+    val generalSupported: Boolean,
+    val persistent: Boolean,
+    val zone: G2ZoneSettingsModel,
+    val general: G2GeneralSettingsModel,
+) {
+    fun isUsable(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val ageMs = nowMs - updatedAtMs
+        return schemaVersion == 1 &&
+            source.isNotBlank() &&
+            controllerId == "g2" &&
+            routerUrl.startsWith("http://") &&
+            updatedAtMs > 0L &&
+            ageMs in 0..(staleAfterSec.coerceAtLeast(1L) * 1_000L) &&
+            temperatureUnit == "celsius" &&
+            timerUnit == "seconds" &&
+            zoneSupported &&
+            generalSupported
+    }
+}
+
 data class WatchdogStatus(
     val online: Boolean? = null,
     val mqttConnected: Boolean? = null,
@@ -268,6 +383,8 @@ data class BridgeCommandState(
     val target: String?,
     val action: String?,
     val firmwareCmd: String?,
+    val settingsReadbackVerified: Boolean? = null,
+    val effectiveSettings: Map<String, Any?> = emptyMap(),
     val updatedAtMs: Long,
     val history: List<BridgeCommandStage> = emptyList(),
 )

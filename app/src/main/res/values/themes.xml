@@ -1,11 +1,15 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <style name="Theme.GreenhousesWidget" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:statusBarColor">#EEF6F0</item>
-        <item name="android:navigationBarColor">#FFFFFF</item>
-        <item name="colorPrimary">#1F6A46</item>
+        <item name="android:windowBackground">#0D0F0E</item>
+        <item name="android:colorBackground">#0D0F0E</item>
+        <item name="android:statusBarColor">#0D0F0E</item>
+        <item name="android:navigationBarColor">#0D0F0E</item>
+        <item name="colorPrimary">#C87532</item>
         <item name="colorOnPrimary">#FFFFFF</item>
-        <item name="colorSecondary">#D77C3F</item>
-        <item name="colorSecondaryContainer">#534D71</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="23">true</item>
+        <item name="colorSecondary">#98A66A</item>
+        <item name="colorSecondaryContainer">#1B1F1C</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="23">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
     </style>
 </resources>
