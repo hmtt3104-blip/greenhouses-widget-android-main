@@ -39,6 +39,7 @@ class G1SettingsPanelCoordinator(
         return buildApplyPanel(
             target = target,
             fields = fields,
+            automationNote = "Автоматично: 06:00 → 17°C; 15:00 → 20°C. Ручна зміна діє до наступної події розкладу.",
             values = { current ->
                 val values = if (zone == 1) current.zone1 else current.zone2
                 linkedMapOf(
@@ -82,6 +83,7 @@ class G1SettingsPanelCoordinator(
                         "fullTravelMs" to current.general.fullTravelSec,
                     )
                 },
+                automationNote = "Bridge контролює значення дотяжки: 150 с. Команда руху автоматично не запускається.",
                 nested = true,
             ),
         )
@@ -140,6 +142,7 @@ class G1SettingsPanelCoordinator(
         target: String,
         fields: List<FieldSpec>,
         values: (G1SettingsSnapshot) -> Map<String, Double>,
+        automationNote: String? = null,
         nested: Boolean = false,
     ): View {
         val root = LinearLayout(activity).apply {
@@ -156,6 +159,14 @@ class G1SettingsPanelCoordinator(
             textSize = 11f
         }
         root.addView(metadata)
+        automationNote?.let { note ->
+            root.addView(TextView(activity).apply {
+                text = note
+                setTextColor(ACCENT)
+                textSize = 12f
+                setPadding(0, dp(8), 0, dp(2))
+            })
+        }
 
         val inputs = linkedMapOf<String, EditText>()
         fields.forEach { spec ->
