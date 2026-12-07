@@ -103,6 +103,7 @@ object G1SettingsSnapshotMapper {
     }
 
     private fun Any?.asStringMap(): Map<String, Any?>? {
+        if (this is org.json.JSONObject) return keys().asSequence().associateWith { opt(it).takeUnless { value -> value == org.json.JSONObject.NULL } }
         val map = this as? Map<*, *> ?: return null
         return map.entries.associate { (key, value) -> key.toString() to value }
     }

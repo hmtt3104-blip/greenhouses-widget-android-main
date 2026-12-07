@@ -16,6 +16,7 @@ object FirebaseG2CommandRepository {
     private const val COMMAND_SOURCE = "android"
     private const val REQUESTED_BY = "android_app"
     private const val DEFAULT_EXPIRE_SEC = 90L
+    private class WriteConfirmationTimeout : RuntimeException("Firebase ще не підтвердила отримання команди")
 
     data class Subscription(
         private val closers: List<() -> Unit>,
@@ -45,8 +46,8 @@ object FirebaseG2CommandRepository {
             ),
         )
 
-        val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-        val expiresAt = now.plusSeconds(DEFAULT_EXPIRE_SEC)
+        val now = prepared.createdAt
+        val expiresAt = now.plusSeconds(if (prepared.action == "update_config") DEFAULT_EXPIRE_SEC else 20L)
         val firebaseAction = mapAction(prepared.action, mode) ?: return EnqueueResult(
             ok = false,
             state = buildLocalFailureState(
@@ -108,10 +109,13 @@ object FirebaseG2CommandRepository {
             BridgeStore.saveCommandState(context, state)
             EnqueueResult(ok = true, state = state)
         }.getOrElse { error ->
-            val state = buildLocalFailureState(
+            val failure = buildLocalFailureState(
                 prepared = prepared,
                 detail = error.message ?: "Не вдалося записати команду у Firebase.",
             )
+            val state = if (error is WriteConfirmationTimeout) {
+                failure.copy(status = "unknown", history = emptyList())
+            } else failure
             BridgeStore.saveCommandState(context, state)
             EnqueueResult(ok = false, state = state)
         }
@@ -128,7 +132,7 @@ object FirebaseG2CommandRepository {
             }
 
         if (!latch.await(8, TimeUnit.SECONDS)) {
-            throw RuntimeException("Firebase write timed out")
+            throw WriteConfirmationTimeout()
         }
         failure?.let { throw it }
     }
@@ -149,7 +153,8 @@ object FirebaseG2CommandRepository {
                 .sortedByDescending { it.updatedAtMs }
                 .take(5)
             BridgeStore.saveCommandFeed(context, merged)
-            onFeed(merged.firstOrNull(), merged)
+            val combined = BridgeStore.loadCommandHistory(context)
+            onFeed(combined.firstOrNull(), combined)
         }
 
         val g1Listener = object : ValueEventListener {

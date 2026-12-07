@@ -4,12 +4,14 @@ import android.content.Context
 import org.json.JSONObject
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 
 data class PreparedCommand(
     val cmdId: String,
     val packet: String,
     val target: String,
     val action: String,
+    val createdAt: Instant = Instant.now(),
 )
 
 object BridgeCommandComposer {
@@ -21,6 +23,7 @@ object BridgeCommandComposer {
         action: String,
         mode: String?,
         extraParams: Map<String, Any?> = emptyMap(),
+        buildLegacyPacket: Boolean = true,
     ): PreparedCommand {
         val actionOption = CommandCatalog.actionsFor(target).firstOrNull { it.value == action }
             ?: error("Unsupported action for target: $target / $action")
@@ -30,8 +33,8 @@ object BridgeCommandComposer {
         }
 
         val seq = WidgetPrefs.nextCommandSeq(context)
-        val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
-        val cmdId = "cmd-${now.epochSecond}-$seq"
+        val now = Instant.now()
+        val cmdId = "cmd-${UUID.randomUUID()}"
         val payload = JSONObject().apply {
             put("type", "command")
             put("cmd_id", cmdId)
@@ -55,20 +58,22 @@ object BridgeCommandComposer {
             )
         }
 
-        val packet = BridgeCrypto.encryptAppToPiPacket(
-            payloadText = payload.toString(),
-            appToPiKeyB64 = WidgetPrefs.appToPiKeyB64(context),
-            seq = seq,
-            ttlSec = DEFAULT_TTL_SEC,
-            sentAt = now.toString(),
-        )
+        val packet = if (buildLegacyPacket) {
+            BridgeCrypto.encryptAppToPiPacket(
+                payloadText = payload.toString(),
+                appToPiKeyB64 = WidgetPrefs.appToPiKeyB64(context),
+                seq = seq,
+                ttlSec = DEFAULT_TTL_SEC,
+                sentAt = now.truncatedTo(ChronoUnit.SECONDS).toString(),
+            )
+        } else ""
 
         BridgeStore.saveCommandState(
             context,
             BridgeCommandState(
                 cmdId = cmdId,
                 status = "prepared_for_telegram",
-                detail = "Зашифрований пакет підготовлено для Telegram-мосту.",
+                detail = "Команду підготовлено до відправлення.",
                 target = target,
                 action = action,
                 firmwareCmd = null,
@@ -81,6 +86,7 @@ object BridgeCommandComposer {
             packet = packet,
             target = target,
             action = action,
+            createdAt = now,
         )
     }
 }

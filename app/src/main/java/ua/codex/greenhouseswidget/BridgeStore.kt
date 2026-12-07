@@ -15,11 +15,12 @@ object BridgeStore {
     private const val KEY_COMMAND_LIST_JSON = "bridge_command_list_json"
     private const val KEY_COMMAND_HISTORY_DEBUG = "bridge_command_history_debug"
 
-    fun loadSnapshot(context: Context): CachedSnapshot? {
+    fun loadSnapshot(context: Context, local: Boolean = false): CachedSnapshot? {
         val prefs = prefs(context)
-        val snapshotJson = prefs.getString(KEY_SNAPSHOT_JSON, null) ?: return null
-        val source = prefs.getString(KEY_SNAPSHOT_SOURCE, "unknown") ?: "unknown"
-        val updatedAt = prefs.getLong(KEY_SNAPSHOT_UPDATED_AT, 0L)
+        val suffix = if (local) "_local" else ""
+        val snapshotJson = prefs.getString(KEY_SNAPSHOT_JSON + suffix, null) ?: return null
+        val source = prefs.getString(KEY_SNAPSHOT_SOURCE + suffix, "unknown") ?: "unknown"
+        val updatedAt = prefs.getLong(KEY_SNAPSHOT_UPDATED_AT + suffix, 0L)
         val parsed = SnapshotJson.parseCombinedSnapshot(
             JSONObject(snapshotJson).optJSONObject("greenhouse1") ?: JSONObject(),
             JSONObject(snapshotJson).optJSONObject("greenhouse2") ?: JSONObject(),
@@ -30,10 +31,11 @@ object BridgeStore {
 
     fun saveSnapshot(context: Context, snapshot: CombinedSnapshot, source: String) {
         val updatedAt = System.currentTimeMillis()
+        val suffix = if (source == LocalClimateApi.SOURCE) "_local" else ""
         prefs(context).edit()
-            .putString(KEY_SNAPSHOT_JSON, SnapshotJson.snapshotToJson(snapshot).toString())
-            .putString(KEY_SNAPSHOT_SOURCE, source)
-            .putLong(KEY_SNAPSHOT_UPDATED_AT, updatedAt)
+            .putString(KEY_SNAPSHOT_JSON + suffix, SnapshotJson.snapshotToJson(snapshot).toString())
+            .putString(KEY_SNAPSHOT_SOURCE + suffix, source)
+            .putLong(KEY_SNAPSHOT_UPDATED_AT + suffix, updatedAt)
             .apply()
     }
 
@@ -63,14 +65,16 @@ object BridgeStore {
         return SnapshotJson.parseCachedCommandState(JSONObject(json))
     }
 
+    @Synchronized
     fun saveCommandState(context: Context, state: BridgeCommandState) {
+        val history = loadCommandHistory(context)
         val merged = mergeCommandState(
-            current = loadCommandState(context),
+            current = history.firstOrNull { it.cmdId == state.cmdId },
             incoming = state,
         ) ?: return
-        val historyList = mergeCommandHistoryList(loadCommandHistory(context), merged)
+        val historyList = mergeCommandHistoryList(history, merged)
         prefs(context).edit()
-            .putString(KEY_COMMAND_JSON, SnapshotJson.commandStateToJson(merged).toString())
+            .putString(KEY_COMMAND_JSON, SnapshotJson.commandStateToJson(historyList.first()).toString())
             .putString(KEY_COMMAND_LIST_JSON, SnapshotJson.commandStateListToJson(historyList).toString())
             .putString(
                 KEY_COMMAND_HISTORY_DEBUG,
@@ -84,8 +88,14 @@ object BridgeStore {
         return SnapshotJson.parseCommandStateList(JSONObject("{\"items\":$json}").optJSONArray("items"))
     }
 
+    @Synchronized
     fun saveCommandFeed(context: Context, states: List<BridgeCommandState>) {
-        val normalized = states.sortedByDescending { it.updatedAtMs }.take(5)
+        val existing = loadCommandHistory(context)
+        val combined = existing.associateBy { it.cmdId }.toMutableMap()
+        for (state in states) {
+            mergeCommandState(combined[state.cmdId], state)?.let { combined[state.cmdId] = it }
+        }
+        val normalized = combined.values.sortedByDescending { it.updatedAtMs }.take(5)
         val editor = prefs(context).edit()
         if (normalized.isEmpty()) {
             editor.remove(KEY_COMMAND_JSON)
@@ -109,6 +119,9 @@ object BridgeStore {
             .remove(KEY_SNAPSHOT_JSON)
             .remove(KEY_SNAPSHOT_SOURCE)
             .remove(KEY_SNAPSHOT_UPDATED_AT)
+            .remove(KEY_SNAPSHOT_JSON + "_local")
+            .remove(KEY_SNAPSHOT_SOURCE + "_local")
+            .remove(KEY_SNAPSHOT_UPDATED_AT + "_local")
             .remove(KEY_CONFIG_JSON)
             .remove(KEY_CONFIG_SOURCE)
             .remove(KEY_CONFIG_UPDATED_AT)
@@ -173,7 +186,8 @@ object BridgeStore {
             "esp_ack" -> 58
             "dispatched_to_http_control" -> 50
             "executing" -> 60
-            "done", "executed", "rejected", "failed", "error", "expired" -> 70
+            "unknown" -> 65
+            "done", "executed", "rejected", "failed", "error", "expired", "busy" -> 70
             else -> 0
         }
     }

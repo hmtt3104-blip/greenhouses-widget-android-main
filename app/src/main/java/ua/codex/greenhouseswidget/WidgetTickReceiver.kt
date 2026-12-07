@@ -9,7 +9,8 @@ class WidgetTickReceiver : BroadcastReceiver() {
         if (intent.action != ACTION_REFRESH && intent.action != ACTION_REFRESH_NOW) return
 
         val appContext = context.applicationContext
-        GreenhousesWidgetUpdater.refreshAll(appContext)
+        val update = goAsync()
+        GreenhousesWidgetUpdater.refreshAll(appContext, onComplete = { update.finish() })
         WidgetScheduler.scheduleNext(appContext)
     }
 

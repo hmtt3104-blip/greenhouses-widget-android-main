@@ -1,6 +1,7 @@
 package ua.codex.greenhouseswidget
 
 import android.content.Intent
+import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -34,6 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.ValueEventListener
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -58,9 +63,11 @@ class MainActivity : ComponentActivity() {
     private lateinit var zonesTabsCard: LinearLayout
     private lateinit var tabG1: TextView
     private lateinit var tabG2: TextView
+    private lateinit var tabTuya: TextView
     private lateinit var tabTemp: TextView
 
     private lateinit var homeStatusChip: TextView
+    private lateinit var homeSourceLabel: TextView
     private lateinit var homeUpdatedChip: TextView
     private lateinit var homeBridgeChip: TextView
     private lateinit var homeG1Card: OverviewCardRefs
@@ -89,6 +96,7 @@ class MainActivity : ComponentActivity() {
 
     private var currentMainScreen = "home"
     private var currentZoneTab = "g1"
+    private var tuyaController: TuyaZoneController? = null
     private val expandedSettingsAccordions = mutableSetOf<String>()
 
     private var latestSnapshot: CachedSnapshot? = null
@@ -100,9 +108,24 @@ class MainActivity : ComponentActivity() {
     private var firebaseSystemStatusSubscription: FirebaseSystemStatusRepository.Subscription? = null
     private var firebaseG1SettingsSubscription: FirebaseG1SettingsRepository.Subscription? = null
     private var firebaseG2SettingsSubscription: FirebaseG2SettingsRepository.Subscription? = null
+    private var firebaseG1HistorySubscription: FirebaseG1HistoryRepository.Subscription? = null
     private var latestSystemStatus: SystemStatusSnapshot? = null
     private var latestG1Settings: G1SettingsSnapshot? = null
     private var latestG2Settings: G2SettingsSnapshot? = null
+    private var cloudConnected = false
+    private var cloudHeartbeatMs = 0L
+    private var cloudConnectionListener: Pair<DatabaseReference, ValueEventListener>? = null
+    private var cloudG1Settings: G1SettingsSnapshot? = null
+    private var cloudG2Settings: G2SettingsSnapshot? = null
+    private var cloudSystemStatus: SystemStatusSnapshot? = null
+    private var localSystemCachedAt: String? = null
+    private var localHistoryLoadedAt = 0L
+    private var localHistoryRequest = 0
+    private var localResultCheckInProgress = false
+    private var localMonitor: LocalRouteMonitor? = null
+    private var localReadOnly = false
+    private var g1HistoryPanelRefs: G1HistoryPanelRefs? = null
+    private var selectedG1HistoryRange = G1HistoryRange.Day
 
     private val bg = Color.parseColor("#F3FAF4")
     private val card = Color.WHITE
@@ -171,13 +194,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (localMonitor == null) {
+            localMonitor = LocalRouteMonitor(this, ::applyLocalSnapshot, ::restoreCloudDisplay)
+        }
+        localMonitor?.start()
+        if (currentMainScreen == "zones" && currentZoneTab == "tuya") tuyaController?.start()
         startFirebaseObservation()
         refreshLiveState(allowBootstrap = false)
     }
 
     override fun onStop() {
         super.onStop()
+        localMonitor?.stop()
+        tuyaController?.stop()
+        localHistoryRequest++
+        localHistoryLoadedAt = 0
         stopFirebaseObservation()
+    }
+
+    override fun onDestroy() {
+        localMonitor?.close()
+        localMonitor = null
+        tuyaController?.close()
+        super.onDestroy()
     }
 
     private fun buildHomeScreen(): View {
@@ -197,13 +236,14 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
         }
-        left.addView(TextView(this).apply {
+        homeSourceLabel = TextView(this).apply {
             text = "FIREBASE / RTDB"
             setTextColor(homeSecondary)
             textSize = 10f
             setTypeface(Typeface.DEFAULT_BOLD)
             letterSpacing = 0.12f
-        })
+        }
+        left.addView(homeSourceLabel)
         homeStatusChip = TextView(this).apply {
             setTextColor(homeSuccess)
             textSize = 14f
@@ -285,10 +325,14 @@ class MainActivity : ComponentActivity() {
 
         tabG1 = tabButton("G1")
         tabG2 = tabButton("G2")
-        tabTemp = tabButton("Темп. вузол")
+        tabTuya = tabButton("Туя")
+        tabTemp = tabButton("Темп. вузол").apply {
+            (layoutParams as LinearLayout.LayoutParams).weight = 1.65f
+        }
 
         zonesTabsCard.addView(tabG1)
         zonesTabsCard.addView(tabG2)
+        zonesTabsCard.addView(tabTuya)
         zonesTabsCard.addView(tabTemp)
         box.addView(zonesTabsCard)
 
@@ -300,6 +344,7 @@ class MainActivity : ComponentActivity() {
 
         tabG1.setOnClickListener { showZoneTab("g1") }
         tabG2.setOnClickListener { showZoneTab("g2") }
+        tabTuya.setOnClickListener { showZoneTab("tuya") }
         tabTemp.setOnClickListener { showZoneTab("temp") }
 
         return scrollWrap(box)
@@ -336,8 +381,7 @@ class MainActivity : ComponentActivity() {
 
         bridgeCard.root.addView(
             g1CommandButton("Оновити snapshot зараз", homePrimary, 1f) {
-                refreshLiveState(allowBootstrap = true)
-                Toast.makeText(this, "Спробував підтягнути останній snapshot.", Toast.LENGTH_SHORT).show()
+                refreshSnapshotNow()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(match(), dp(48)).apply { topMargin = dp(10) }
             },
@@ -352,6 +396,13 @@ class MainActivity : ComponentActivity() {
         )
 
         box.addView(bridgeCard.root)
+        val localCard = g1InfoCard("Локальний доступ").apply {
+            body.text = "Локальна мережа має пріоритет. Для першого з’єднання потрібен код Raspberry."
+            root.addView(g1CommandButton("Сполучити телефон з Raspberry", homePrimary, 1f) {
+                showLocalPairingDialog()
+            }.apply { layoutParams = LinearLayout.LayoutParams(match(), dp(48)) })
+        }
+        box.addView(localCard.root)
 
         moreSystemAccordion = moreAccordion("Параметри G1 / система")
         moreUrlsAccordion = moreAccordion("Резервний URL")
@@ -362,7 +413,7 @@ class MainActivity : ComponentActivity() {
         box.addView(
             moreAccordion(
                 "Розширене керування",
-                listOf("Команди йдуть через Telegram quick reply.", "Потрібен активний bridge-чат і notification access."),
+                listOf("На об’єкті використовується локальна Raspberry. Звіддаля команди йдуть через Firebase."),
             ).root,
         )
         box.addView(moreSystemAccordion.root)
@@ -372,6 +423,48 @@ class MainActivity : ComponentActivity() {
         box.addView(moreDebugAccordion.root)
 
         return homeScrollWrap(box)
+    }
+
+    private fun refreshSnapshotNow() {
+        val monitor = localMonitor
+        monitor?.probeNow()
+        if (monitor?.network != null) return
+
+        Thread {
+            val refreshed = runCatching { BridgeRepository.bootstrapFromFirebase(applicationContext) }.getOrNull()
+            container.post {
+                if (isDestroyed || localMonitor?.network != null) return@post
+                if (refreshed != null) {
+                    refreshLiveState(allowBootstrap = false)
+                } else {
+                    Toast.makeText(this, "Не вдалося оновити дані через Firebase.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }.start()
+    }
+
+    private fun showLocalPairingDialog() {
+        val input = EditText(this).apply {
+            hint = "Код сполучення"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Сполучення з Raspberry")
+            .setView(input)
+            .setNegativeButton("Скасувати", null)
+            .setPositiveButton("Зберегти", null)
+            .create()
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            runCatching { LocalPairing.save(this, input.text.toString()) }
+                .onSuccess {
+                    input.text?.clear()
+                    dialog.dismiss()
+                    localMonitor?.probeNow()
+                }
+                .onFailure { input.error = it.message ?: "Код не вдалося зберегти" }
+        }
     }
 
     private fun showMainScreen(screen: String) {
@@ -397,12 +490,17 @@ class MainActivity : ComponentActivity() {
 
         if (screen == "zones") {
             showZoneTab(currentZoneTab)
+        } else {
+            tuyaController?.stop()
         }
     }
 
     private fun showZoneTab(tab: String) {
+        if (tab != "tuya") tuyaController?.stop()
+        resetG1HistoryObservation()
+        g1HistoryPanelRefs = null
         currentZoneTab = tab
-        latestSnapshot = BridgeStore.loadSnapshot(this) ?: latestSnapshot
+        latestSnapshot = BridgeStore.loadSnapshot(this, local = localMonitor?.network != null) ?: latestSnapshot
         latestConfig = BridgeStore.loadConfigSnapshot(this) ?: latestConfig
         latestCommand = BridgeStore.loadCommandState(this) ?: latestCommand
         commandHistory = BridgeStore.loadCommandHistory(this).ifEmpty { commandHistory }
@@ -414,27 +512,145 @@ class MainActivity : ComponentActivity() {
         inlineCommandText = null
         zonesContent.removeAllViews()
 
-        val darkControlTab = tab == "g1" || tab == "g2" || tab == "temp"
+        val darkControlTab = tab == "g1" || tab == "g2" || tab == "tuya" || tab == "temp"
         applyZonesScreenTheme(darkControlTab)
         updateTabSelection(tabG1, tab == "g1", darkControlTab)
         updateTabSelection(tabG2, tab == "g2", darkControlTab)
         updateTabSelection(tabTemp, tab == "temp", darkControlTab)
+        updateTabSelection(tabTuya, tab == "tuya", darkControlTab)
 
         when (tab) {
             "g1" -> buildG1Zones()
             "g2" -> buildG2Zones()
             "temp" -> buildTempNodeZones()
+            "tuya" -> {
+                val controller = tuyaController ?: TuyaZoneController(
+                    this, { localMonitor?.network }, ::cloudReady, ::renderTuyaZones,
+                ).also { tuyaController = it }
+                renderTuyaZones()
+                controller.start()
+            }
         }
     }
 
+    private fun renderTuyaZones() {
+        if (currentMainScreen != "zones" || currentZoneTab != "tuya" || isDestroyed) return
+        val controller = tuyaController ?: return
+        val snapshot = controller.snapshot
+        val isLive = snapshot?.isLive() == true
+        zonesContent.removeAllViews()
+        val connection = g1InfoCard(if (isLive) requireNotNull(snapshot).route.label else "Зв’язок із Туя")
+        connection.body.text = controller.message ?: when {
+            !isLive -> "Очікуємо дані від Raspberry"
+            snapshot?.readOnly == true -> "Тільки перегляд"
+            snapshot?.devices.isNullOrEmpty() -> "Підключених пристроїв немає"
+            else -> "Оновлено " + java.text.DateFormat.getTimeInstance().format(java.util.Date(requireNotNull(snapshot).updatedAtMs))
+        }
+        zonesContent.addView(connection.root)
+        snapshot?.devices.orEmpty().forEach { device ->
+            val card = g1InfoCard(device.name)
+            val enabled = isLive && device.isLive() && !controller.working && snapshot?.readOnly == false
+            val relay = device.relay
+            val cycleRunning = device.cycles.any { it.enabled }
+            val countdown = device.countdown ?: 0
+            card.body.text = buildList {
+                if (!device.isLive() || !isLive) add("Останні показання · пристрій недоступний")
+                if (relay != null) add(if (relay) "Реле увімкнено" else "Реле вимкнено")
+                device.temperatureC?.let { add(String.format("Температура · %.1f °C", it)) }
+                device.humidityPct?.let { add(String.format("Вологість · %.1f %%", it)) }
+                val metrics = listOfNotNull(
+                    device.power?.let { String.format("%.1f Вт", it) },
+                    device.voltage?.let { String.format("%.1f В", it) },
+                    device.current?.let { String.format("%.0f мА", it) },
+                )
+                if (metrics.isNotEmpty()) add(metrics.joinToString("  ·  "))
+                if (countdown > 0) add("Заданий відлік · $countdown с")
+                if (device.updatedAtMs > 0) add("Дані на " + java.text.DateFormat.getTimeInstance().format(java.util.Date(device.updatedAtMs)))
+            }.joinToString("\n")
+            if (relay != null) {
+                val relayActions = g1ActionRow()
+                val manual = enabled && !cycleRunning && countdown == 0
+                relayActions.addView(tuyaButton("Увімкнути", manual && !relay) {
+                    controller.send(device, "relay_set", mapOf("on" to true))
+                })
+                relayActions.addView(tuyaButton("Вимкнути", manual && relay) {
+                    controller.send(device, "relay_set", mapOf("on" to false))
+                })
+                card.root.addView(relayActions)
+            }
+            if (device.countdown != null && relay != null) {
+                val row = g1ActionRow()
+                row.addView(tuyaButton(if (countdown > 0) "Скасувати відлік" else "Зворотний відлік", enabled && !cycleRunning) {
+                    if (countdown > 0) controller.send(device, "countdown_set", mapOf("seconds" to 0))
+                    else TuyaDialogs.countdown(this, relay) { seconds ->
+                        controller.send(device, "countdown_set", mapOf("seconds" to seconds))
+                    }
+                })
+                card.root.addView(row)
+            }
+            if (device.canCycle) {
+                device.cycles.forEachIndexed { index, cycle ->
+                    val row = g1ActionRow()
+                    val label = if (cycle.enabled) "Розклад активний" else "Цикл збережено"
+                    row.addView(tuyaButton("$label · ${cycle.onMinutes}/${cycle.offMinutes} хв",
+                        enabled && countdown == 0) {
+                        TuyaDialogs.cycle(this, cycle) { params ->
+                            controller.send(device, "cycle_set", params + ("slot" to index))
+                        }
+                    })
+                    card.root.addView(row)
+                    val window = TextView(this).apply {
+                        setTextColor(homeSecondary)
+                        setPadding(dp(6), dp(5), dp(6), 0)
+                        val scheduleTime = java.time.LocalDateTime.now(tuyaScheduleZone)
+                        val phase = if (isLive && device.isLive()) cycle.phaseAt(scheduleTime) else null
+                        text = buildString {
+                            append("${TuyaDialogs.clock(cycle.startMinute)}–${TuyaDialogs.clock(cycle.endMinute)} · ${TuyaDialogs.dayLabels(cycle.days)}")
+                            if (phase != null) {
+                                val next = phase.nextChange
+                                val format = if (next.toLocalDate() == scheduleTime.toLocalDate()) "HH:mm" else "dd.MM HH:mm"
+                                val at = next.format(java.time.format.DateTimeFormatter.ofPattern(format, java.util.Locale.ROOT))
+                                append('\n')
+                                append(when (phase.kind) {
+                                    TuyaCyclePhase.Kind.WAITING -> "За розкладом · старт о $at"
+                                    TuyaCyclePhase.Kind.WORKING -> "За розкладом · робота до $at"
+                                    TuyaCyclePhase.Kind.PAUSED -> "За розкладом · пауза до $at"
+                                })
+                            }
+                        }
+                    }
+                    card.root.addView(window)
+                }
+                if (device.cycles.isEmpty()) {
+                    val row = g1ActionRow()
+                    row.addView(tuyaButton("Задати цикл", enabled && countdown == 0) {
+                        TuyaDialogs.cycle(this, null) { params ->
+                            controller.send(device, "cycle_set", params + ("slot" to 0))
+                        }
+                    })
+                    card.root.addView(row)
+                }
+                if (cycleRunning) {
+                    val row = g1ActionRow()
+                    row.addView(tuyaButton("Зупинити цикл", enabled) { controller.send(device, "cycle_stop", emptyMap()) })
+                    card.root.addView(row)
+                }
+            }
+            zonesContent.addView(card.root)
+        }
+    }
+
+    private fun tuyaButton(label: String, available: Boolean, onClick: () -> Unit): TextView =
+        g1CommandButton(label, homePrimary, 1f, onClick).apply {
+            isEnabled = available
+            alpha = if (available) 1f else 0.50f
+        }
+
     private fun buildG1Zones() {
-        val config = latestConfig?.config?.greenhouse1 ?: Greenhouse1ConfigModel.DEFAULT
-        val settingsCoordinator = G1SettingsPanelCoordinator(this)
+        val settingsCoordinator = G1SettingsPanelCoordinator(this, ::dispatchSettingsUpdate)
         g1SettingsCoordinator = settingsCoordinator
 
         val zone1 = g1ZoneStatusCard("Зона 1", expanded = true)
-        val shadeOpenDurationSec = config.serviceMotorSec.toInt().coerceAtLeast(1)
-        val shadeCloseDurationSec = config.serviceMotorSec.toInt().coerceAtLeast(1)
 
         zone1.root.addView(ComposeView(this).apply {
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(12) }
@@ -489,7 +705,7 @@ class MainActivity : ComponentActivity() {
             ),
         )
 
-        val shade = g1ShadeCard(shadeOpenDurationSec, shadeCloseDurationSec)
+        val shade = g1ShadeCard()
         val controller = g1ControllerCard()
         g1PanelRefs = G1PanelRefs(zone1, zone2, shade.body, controller.body)
 
@@ -501,12 +717,214 @@ class MainActivity : ComponentActivity() {
                 settingsCoordinator.buildGeneralPanel(),
             ),
         )
+        zonesContent.addView(
+            darkSettingsAccordion(
+                "Графік температур G1",
+                buildG1HistoryPanel(),
+                stateKey = "g1.temperature.history",
+            ),
+        )
         zonesContent.addView(g1CommandProgressCard())
         zonesContent.addView(shade.root)
         zonesContent.addView(controller.root)
         settingsCoordinator.updateSnapshot(latestG1Settings)
         settingsCoordinator.updateCommandFeed(latestCommand, commandHistory)
         renderG1Panel()
+        startG1HistoryObservation()
+    }
+
+    private fun buildG1HistoryPanel(): View {
+        val status = TextView(this).apply {
+            text = "Завантаження історії…"
+            setTextColor(homeSecondary)
+            textSize = 12f
+        }
+        val chart = G1HistoryChartView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(match(), dp(220)).apply {
+                topMargin = dp(12)
+            }
+        }
+        val rangeButtons = linkedMapOf<G1HistoryRange, TextView>()
+        val ranges = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(match(), dp(44)).apply {
+                topMargin = dp(10)
+            }
+        }
+        G1HistoryRange.entries.forEach { range ->
+            val button = TextView(this).apply {
+                text = range.label
+                gravity = Gravity.CENTER
+                textSize = 13f
+                setTypeface(Typeface.DEFAULT_BOLD)
+                layoutParams = LinearLayout.LayoutParams(0, match(), 1f).apply {
+                    leftMargin = dp(3)
+                    rightMargin = dp(3)
+                }
+                setOnClickListener {
+                    if (selectedG1HistoryRange != range) {
+                        selectedG1HistoryRange = range
+                        updateG1HistoryRangeButtons(rangeButtons)
+                        status.text = "Завантаження історії…"
+                        chart.setHistory(emptyList(), range)
+                        restartG1HistoryObservation()
+                    }
+                }
+            }
+            rangeButtons[range] = button
+            ranges.addView(button)
+        }
+
+        val legend = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
+                topMargin = dp(10)
+            }
+            addView(historyLegendItem("Зона 1", Color.parseColor("#E38A42")))
+            addView(historyLegendItem("Зона 2", Color.parseColor("#55D6FF")))
+        }
+
+        g1HistoryPanelRefs = G1HistoryPanelRefs(
+            status = status,
+            chart = chart,
+            rangeButtons = rangeButtons,
+        )
+        updateG1HistoryRangeButtons(rangeButtons)
+
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(homeElevated, 16f, Color.parseColor("#343B36"), 1)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
+                topMargin = dp(8)
+            }
+            addView(status)
+            addView(ranges)
+            addView(legend)
+            addView(chart)
+            addView(TextView(this@MainActivity).apply {
+                text = "Дані зберігаються кожні 5 хвилин. Час — київський."
+                setTextColor(homeSecondary)
+                textSize = 11f
+                layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
+                    topMargin = dp(9)
+                }
+            })
+        }
+    }
+
+    private fun historyLegendItem(label: String, color: Int): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, wrap(), 1f)
+            addView(View(this@MainActivity).apply {
+                background = rounded(color, 4f, color, 0)
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(4)).apply {
+                    rightMargin = dp(7)
+                }
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                setTextColor(homeText)
+                textSize = 12f
+            })
+        }
+
+    private fun updateG1HistoryRangeButtons(buttons: Map<G1HistoryRange, TextView>) {
+        buttons.forEach { (range, button) ->
+            val selected = range == selectedG1HistoryRange
+            button.setTextColor(if (selected) homeText else homeSecondary)
+            button.background = if (selected) {
+                rounded(homePrimary, 14f, homePrimary, 0)
+            } else {
+                rounded(homeSurface, 14f, Color.parseColor("#343B36"), 1)
+            }
+        }
+    }
+
+    private fun restartG1HistoryObservation() {
+        resetG1HistoryObservation()
+        startG1HistoryObservation()
+    }
+
+    private fun resetG1HistoryObservation() {
+        firebaseG1HistorySubscription?.close()
+        firebaseG1HistorySubscription = null
+        localHistoryLoadedAt = 0
+        localHistoryRequest++
+    }
+
+    private fun startG1HistoryObservation() {
+        if (currentZoneTab != "g1" || g1HistoryPanelRefs == null) return
+        val local = localMonitor?.network
+        if (local != null) {
+            if (System.currentTimeMillis() - localHistoryLoadedAt >= 300_000L) {
+                loadLocalHistory(local)
+            }
+            return
+        }
+        if (firebaseG1HistorySubscription != null) return
+        if (!FirebaseRuntime.isConfigured(this)) {
+            g1HistoryPanelRefs?.status?.text = "Firebase не налаштовано"
+            return
+        }
+        val requestedRange = selectedG1HistoryRange
+        firebaseG1HistorySubscription = FirebaseG1HistoryRepository.observe(
+            context = this,
+            range = requestedRange,
+            onPoints = { points ->
+                container.post {
+                    if (localMonitor?.network != null || currentZoneTab != "g1" || selectedG1HistoryRange != requestedRange) {
+                        return@post
+                    }
+                    renderG1History(points, requestedRange)
+                }
+            },
+            onError = { error ->
+                container.post {
+                    if (localMonitor?.network == null && selectedG1HistoryRange == requestedRange) {
+                        g1HistoryPanelRefs?.status?.text =
+                            error.message?.let { "Не вдалося завантажити: $it" }
+                                ?: "Не вдалося завантажити історію"
+                    }
+                }
+            },
+        )
+        if (firebaseG1HistorySubscription == null) {
+            g1HistoryPanelRefs?.status?.text = "Firebase не налаштовано"
+        }
+    }
+
+    private fun loadLocalHistory(network: android.net.Network) {
+        localHistoryLoadedAt = System.currentTimeMillis()
+        val request = ++localHistoryRequest
+        val range = selectedG1HistoryRange
+        Thread {
+            val result = runCatching { LocalClimateApi.history(applicationContext, network, range) }
+            container.post {
+                if (request != localHistoryRequest || localMonitor?.network != network ||
+                    currentZoneTab != "g1" || selectedG1HistoryRange != range
+                ) return@post
+                result.onSuccess { renderG1History(it, range) }.onFailure {
+                    g1HistoryPanelRefs?.status?.text = "Не вдалося оновити локальну історію"
+                    localHistoryLoadedAt = System.currentTimeMillis() - 280_000L
+                }
+            }
+        }.start()
+    }
+
+    private fun renderG1History(points: List<G1HistoryPoint>, range: G1HistoryRange) {
+        val refs = g1HistoryPanelRefs ?: return
+        refs.chart.setHistory(points, range)
+        refs.status.text = if (points.isEmpty()) "За вибраний період даних ще немає" else {
+            val lastTime = SimpleDateFormat("dd.MM HH:mm", Locale("uk", "UA")).apply {
+                timeZone = java.util.TimeZone.getTimeZone("Europe/Kyiv")
+            }.format(Date(points.last().timestampMs))
+            "Точок: ${points.size} • остання: $lastTime"
+        }
     }
 
     private fun g1ZoneStatusCard(title: String, expanded: Boolean): G1ZoneCardRefs {
@@ -675,17 +1093,14 @@ class MainActivity : ComponentActivity() {
             addView(inlineCommandText)
         }
 
-    private fun g1ShadeCard(
-        openDurationSec: Int,
-        closeDurationSec: Int,
-    ): G1InfoCardRefs {
+    private fun g1ShadeCard(): G1InfoCardRefs {
         val refs = g1InfoCard("Штора G1")
         refs.root.addView(ComposeView(this).apply {
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(8) }
             setContent {
                 G1ShadePhysicalControls(
-                    openDurationSec = openDurationSec,
-                    closeDurationSec = closeDurationSec,
+                    commandFeed = timedCommandFeedState.value,
+                    durationSec = { liveG1Duration { it.general.serviceMotorSec } },
                     onOpen = { dispatchCommand("g1.aux", "aux_open", "Відкрити штору G1") },
                     onClose = { dispatchCommand("g1.aux", "aux_close", "Закрити штору G1") },
                     onStop = { dispatchCommand("g1.aux", "aux_stop", "Зупинити штору G1") },
@@ -800,11 +1215,6 @@ class MainActivity : ComponentActivity() {
 
         val secondaryActions = g1ActionRow()
         secondaryActions.addView(
-            g1CommandButton("Очистити Wi-Fi", homeSecondary, 1f) {
-                dispatchCommand("g2", "clear_wifi", "Очистити Wi-Fi G2")
-            },
-        )
-        secondaryActions.addView(
             g1CommandButton("Оновити статус", homeAccent, 1f) {
                 refreshLiveState(allowBootstrap = true)
             },
@@ -861,11 +1271,6 @@ class MainActivity : ComponentActivity() {
         secondaryActions.addView(
             g1CommandButton("Скинути тривогу", homePrimary, 1f) {
                 dispatchCommand("g1", "reset_alarm", "Скинути тривогу G1")
-            },
-        )
-        secondaryActions.addView(
-            g1CommandButton("Очистити Wi-Fi", homeSecondary, 1f) {
-                dispatchCommand("g1", "clear_wifi", "Очистити Wi-Fi G1")
             },
         )
         refs.root.addView(secondaryActions)
@@ -1003,6 +1408,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshVisibleZoneContent() {
+        if (currentZoneTab == "tuya") return
         if (currentZoneTab == "g1" && g1PanelRefs != null) {
             renderG1Panel()
         } else if (currentZoneTab == "g2" && g2PanelRefs != null) {
@@ -1041,7 +1447,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buildG2Zones() {
         val snapshot = latestSnapshot?.snapshot?.greenhouse2
-        val settingsCoordinator = G2SettingsPanelCoordinator(this)
+        val settingsCoordinator = G2SettingsPanelCoordinator(this, ::dispatchSettingsUpdate)
         g2SettingsCoordinator = settingsCoordinator
 
         when (snapshot?.mode?.trim()?.lowercase(Locale.ROOT)) {
@@ -1145,8 +1551,67 @@ class MainActivity : ComponentActivity() {
         zonesContent.addView(nodeCard.root)
     }
 
+    private fun cloudReady(): Boolean =
+        cloudConnected && (System.currentTimeMillis() - cloudHeartbeatMs in -10_000L..45_000L)
+
+    private fun applyLocalSnapshot(payload: org.json.JSONObject) {
+        val entering = latestSnapshot?.source != LocalClimateApi.SOURCE
+        localReadOnly = payload.optBoolean("read_only", false)
+        LocalClimateApi.cacheSnapshot(this, payload)
+        latestG1Settings = G1SettingsSnapshotMapper.parse(payload.optJSONObject("g1_settings"))
+        latestG2Settings = G2SettingsSnapshotMapper.parse(payload.optJSONObject("g2_settings"))
+        g1SettingsCoordinator?.updateSnapshot(latestG1Settings)
+        g2SettingsCoordinator?.updateSnapshot(latestG2Settings)
+        val system = payload.optJSONObject("system")
+        localSystemCachedAt = system?.optStringOrNull("cached_at")
+        latestSystemStatus = system?.let(FirebaseSystemStatusRepository::parseLocal) ?: cloudSystemStatus
+        refreshLiveState(allowBootstrap = false)
+        if (entering) {
+            restartG1HistoryObservation()
+            GreenhousesWidgetUpdater.refreshAll(applicationContext, preferFresh = false, preferLocalCached = true)
+        } else {
+            startG1HistoryObservation()
+        }
+        reconcileUnknownLocalCommand()
+    }
+
+    private fun reconcileUnknownLocalCommand() {
+        if (localResultCheckInProgress) return
+        val network = localMonitor?.network ?: return
+        val uncertain = BridgeStore.loadCommandHistory(this).filter {
+            it.cmdId != null && it.status == "unknown" && System.currentTimeMillis() - it.updatedAtMs < 120_000
+        }
+        if (uncertain.isEmpty()) return
+        localResultCheckInProgress = true
+        Thread {
+            val results = uncertain.mapNotNull { item ->
+                runCatching { LocalClimateApi.commandResult(applicationContext, network, requireNotNull(item.cmdId)) }
+                    .getOrNull()?.takeUnless { it.status == "unknown" }
+            }
+            container.post {
+                localResultCheckInProgress = false
+                results.forEach { BridgeStore.saveCommandState(this, it) }
+                if (results.isNotEmpty() && !isDestroyed) refreshLiveState(allowBootstrap = false)
+            }
+        }.start()
+    }
+
+    private fun restoreCloudDisplay() {
+        val leaving = latestSnapshot?.source == LocalClimateApi.SOURCE
+        localReadOnly = false
+        latestG1Settings = cloudG1Settings
+        latestG2Settings = cloudG2Settings
+        latestSystemStatus = cloudSystemStatus
+        localSystemCachedAt = null
+        g1SettingsCoordinator?.updateSnapshot(latestG1Settings)
+        g2SettingsCoordinator?.updateSnapshot(latestG2Settings)
+        refreshLiveState(allowBootstrap = false)
+        if (leaving) restartG1HistoryObservation()
+    }
+
     private fun refreshLiveState(allowBootstrap: Boolean) {
-        latestSnapshot = BridgeStore.loadSnapshot(this)
+        latestSnapshot = BridgeStore.loadSnapshot(this, local = localMonitor?.network != null)
+            ?: BridgeStore.loadSnapshot(this, local = true)
         latestConfig = BridgeStore.loadConfigSnapshot(this)
         latestCommand = BridgeStore.loadCommandState(this)
         commandHistory = BridgeStore.loadCommandHistory(this)
@@ -1180,11 +1645,29 @@ class MainActivity : ComponentActivity() {
     private fun startFirebaseObservation() {
         if (!FirebaseRuntime.isConfigured(this)) return
 
+        if (cloudConnectionListener == null) {
+            FirebaseRuntime.database(this)?.getReference(".info/connected")?.let { reference ->
+                val listener = object : ValueEventListener {
+                    override fun onDataChange(snapshot: DataSnapshot) {
+                        cloudConnected = snapshot.getValue(Boolean::class.java) == true
+                        if (localMonitor?.network == null) renderHome()
+                    }
+
+                    override fun onCancelled(error: DatabaseError) {
+                        cloudConnected = false
+                        if (localMonitor?.network == null) renderHome()
+                    }
+                }
+                cloudConnectionListener = reference to listener
+                reference.addValueEventListener(listener)
+            }
+        }
         if (firebaseSubscription == null) {
             firebaseSubscription = FirebaseG2Repository.observeLatest(
                 context = this,
                 onSnapshot = { snapshot ->
                     container.post {
+                        if (localMonitor?.network != null) return@post
                         latestSnapshot = snapshot
                         renderHome()
                         renderBridgeCard()
@@ -1198,8 +1681,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                onHeartbeat = { cloudHeartbeatMs = it },
                 onError = { error ->
                     container.post {
+                        if (localMonitor?.network != null) return@post
                         Toast.makeText(
                             this,
                             error.message ?: "Firebase sync failed",
@@ -1240,8 +1725,11 @@ class MainActivity : ComponentActivity() {
                 context = this,
                 onSnapshot = { snapshot ->
                     container.post {
-                        latestSystemStatus = snapshot
-                        renderSystemStatusCards()
+                        cloudSystemStatus = snapshot
+                        if (localMonitor?.network == null) {
+                            latestSystemStatus = snapshot
+                            renderSystemStatusCards()
+                        }
                     }
                 },
                 onError = { error ->
@@ -1261,14 +1749,20 @@ class MainActivity : ComponentActivity() {
                 context = this,
                 onSnapshot = { snapshot ->
                     container.post {
-                        latestG1Settings = snapshot
-                        g1SettingsCoordinator?.updateSnapshot(snapshot)
+                        cloudG1Settings = snapshot
+                        if (localMonitor?.network == null) {
+                            latestG1Settings = snapshot
+                            g1SettingsCoordinator?.updateSnapshot(snapshot)
+                        }
                     }
                 },
                 onError = {
                     container.post {
-                        latestG1Settings = null
-                        g1SettingsCoordinator?.updateSnapshot(null)
+                        cloudG1Settings = null
+                        if (localMonitor?.network == null) {
+                            latestG1Settings = null
+                            g1SettingsCoordinator?.updateSnapshot(null)
+                        }
                     }
                 },
             )
@@ -1279,21 +1773,33 @@ class MainActivity : ComponentActivity() {
                 context = this,
                 onSnapshot = { snapshot ->
                     container.post {
-                        latestG2Settings = snapshot
-                        g2SettingsCoordinator?.updateSnapshot(snapshot)
+                        cloudG2Settings = snapshot
+                        if (localMonitor?.network == null) {
+                            latestG2Settings = snapshot
+                            g2SettingsCoordinator?.updateSnapshot(snapshot)
+                        }
                     }
                 },
                 onError = {
                     container.post {
-                        latestG2Settings = null
-                        g2SettingsCoordinator?.updateSnapshot(null)
+                        cloudG2Settings = null
+                        if (localMonitor?.network == null) {
+                            latestG2Settings = null
+                            g2SettingsCoordinator?.updateSnapshot(null)
+                        }
                     }
                 },
             )
         }
+
+        startG1HistoryObservation()
     }
 
     private fun stopFirebaseObservation() {
+        cloudConnectionListener?.let { (reference, listener) -> reference.removeEventListener(listener) }
+        cloudConnectionListener = null
+        cloudConnected = false
+        cloudHeartbeatMs = 0
         firebaseSubscription?.close()
         firebaseSubscription = null
         firebaseCommandSubscription?.close()
@@ -1304,13 +1810,32 @@ class MainActivity : ComponentActivity() {
         firebaseG1SettingsSubscription = null
         firebaseG2SettingsSubscription?.close()
         firebaseG2SettingsSubscription = null
+        firebaseG1HistorySubscription?.close()
+        firebaseG1HistorySubscription = null
     }
 
     private fun renderHome() {
         val cached = latestSnapshot
         val snapshot = cached?.snapshot
+        homeSourceLabel.text = if (cached?.source == LocalClimateApi.SOURCE) {
+            "ЛОКАЛЬНА МЕРЕЖА"
+        } else {
+            "FIREBASE / RTDB"
+        }
 
         when (cached?.source) {
+            LocalClimateApi.SOURCE -> {
+                val live = localMonitor?.network != null
+                homeStatusChip.text = if (live) "● Локально" else "● Немає зв’язку"
+                homeStatusChip.setTextColor(if (live) homeSuccess else homeAccent)
+                homeUpdatedChip.text = formatUpdated(cached.updatedAtMs)
+                val bridgeLabel = when {
+                    !live -> "Останні локальні дані"
+                    localReadOnly -> "Лише перегляд"
+                    else -> "Wi-Fi Raspberry"
+                }
+                applyHomeChipStyle(homeBridgeChip, bridgeLabel, if (live) homeSuccess else homeAccent)
+            }
             "telegram_bridge" -> {
                 homeStatusChip.text = "● Підключено"
                 homeStatusChip.setTextColor(homeSuccess)
@@ -1318,8 +1843,8 @@ class MainActivity : ComponentActivity() {
                 applyHomeChipStyle(homeBridgeChip, "Bridge OK", homeSuccess)
             }
             "firebase_rtdb" -> {
-                if (isSnapshotStale(cached)) {
-                    homeStatusChip.text = "● Firebase stale"
+                if (!cloudReady() || isSnapshotStale(cached)) {
+                    homeStatusChip.text = "● Немає зв’язку"
                     homeStatusChip.setTextColor(homeAccent)
                     homeUpdatedChip.text = "${formatUpdated(cached.updatedAtMs)} • Дані застарілі"
                     applyHomeChipStyle(homeBridgeChip, "RTDB stale", homeAccent)
@@ -1473,7 +1998,11 @@ class MainActivity : ComponentActivity() {
 
         val source = report?.source ?: status?.source ?: "—"
         homeAdvisorCard.chip?.let { applyHomeChipStyle(it, "openai", homeAccent) }
-        homeAdvisorCard.line1.text = "Статус: ${status?.severity ?: source}    Оновлено: ${report?.updatedAt ?: status?.updatedAt ?: "—"}"
+        val advisorUpdated = report?.updatedAt ?: status?.updatedAt ?: localSystemCachedAt ?: "—"
+        homeAdvisorCard.line1.text = "Статус: ${status?.severity ?: source}    Оновлено: $advisorUpdated"
+        if (localMonitor?.network != null) {
+            homeAdvisorCard.line1.append("\nОстанній звіт із хмари")
+        }
         homeAdvisorCard.line2.text =
             "weather: ${booleanLabel(report?.weatherAvailable)}    greenhouse: ${booleanLabel(report?.greenhouseStateAvailable)}"
         homeAdvisorCard.line2.visibility = View.VISIBLE
@@ -1601,6 +2130,9 @@ class MainActivity : ComponentActivity() {
         inlineCommandText?.text = formatCompactCommandState(latestCommand)
     }
 
+    private fun dispatchSettingsUpdate(target: String, params: Map<String, Any?>): String? =
+        dispatchCommand(target, "update_config", "Застосувати налаштування", extraParams = params)
+
     private fun dispatchCommand(
         target: String,
         action: String,
@@ -1608,6 +2140,13 @@ class MainActivity : ComponentActivity() {
         mode: String? = null,
         extraParams: Map<String, Any?> = emptyMap(),
     ): String? {
+        val local = localMonitor?.network
+        val cloudAvailable = cloudReady()
+        val greenhouseCommand = target.startsWith("g1") || target.startsWith("g2")
+        if (local != null && localReadOnly && greenhouseCommand) {
+            Toast.makeText(this, "Локальний режим відкритий лише для перегляду", Toast.LENGTH_SHORT).show()
+            return null
+        }
         var preparedCommandId: String? = null
         runCatching {
             val prepared = BridgeCommandComposer.prepare(
@@ -1616,10 +2155,36 @@ class MainActivity : ComponentActivity() {
                 action = action,
                 mode = mode,
                 extraParams = extraParams,
+                buildLegacyPacket = !greenhouseCommand && local == null,
             )
             preparedCommandId = prepared.cmdId
             Thread {
-                if ((target.startsWith("g1") || target.startsWith("g2")) && FirebaseRuntime.isConfigured(this)) {
+                if (local != null && (greenhouseCommand || target == "bridge")) {
+                    val result = runCatching {
+                        LocalClimateApi.command(
+                            applicationContext, local, LocalClimateApi.commandPayload(prepared, mode, extraParams),
+                        )
+                    }.getOrElse {
+                        BridgeCommandState(
+                            cmdId = prepared.cmdId, target = target, action = action,
+                            status = "unknown", firmwareCmd = null,
+                            detail = "Відповідь не отримано. Перевіряємо стан. Команду повторно не надсилаємо.",
+                            updatedAtMs = System.currentTimeMillis(),
+                        )
+                    }
+                    BridgeStore.saveCommandState(applicationContext, result)
+                    container.post {
+                        if (isDestroyed) return@post
+                        if (result.status != "done") {
+                            Toast.makeText(this, result.detail, Toast.LENGTH_SHORT).show()
+                        }
+                        refreshLiveState(allowBootstrap = false)
+                        localMonitor?.probeNow()
+                    }
+                    return@Thread
+                }
+
+                if (greenhouseCommand && cloudAvailable) {
                     val firebaseResult = FirebaseG2CommandRepository.enqueue(
                         context = this,
                         prepared = prepared,
@@ -1628,6 +2193,7 @@ class MainActivity : ComponentActivity() {
                     )
                     BridgeStore.saveCommandState(this, firebaseResult.state)
                     container.post {
+                        refreshLiveState(allowBootstrap = false)
                         if (!firebaseResult.ok) {
                             Toast.makeText(
                                 this,
@@ -1636,30 +2202,14 @@ class MainActivity : ComponentActivity() {
                             ).show()
                         } else {
                             Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
-                            refreshLiveState(allowBootstrap = false)
                             scheduleLiveRefreshes()
                         }
-                    }
-                    if (firebaseResult.ok) {
-                        return@Thread
-                    }
-
-                    saveLocalCommandFailure(
-                        cmdId = prepared.cmdId,
-                        target = target,
-                        action = action,
-                        detail = firebaseResult.state.detail
-                            ?: "Firebase command queue rejected command.",
-                    )
-                    container.post {
-                        refreshLiveState(allowBootstrap = false)
-                        scheduleLiveRefreshes()
                     }
                     return@Thread
                 }
 
-                if (target.startsWith("g1") || target.startsWith("g2")) {
-                    val detail = "Firebase недоступний або не налаштований для production-команд."
+                if (greenhouseCommand) {
+                    val detail = "Немає зв’язку з Raspberry через Wi-Fi або Firebase."
                     saveLocalCommandFailure(
                         cmdId = prepared.cmdId,
                         target = target,
@@ -2778,6 +3328,11 @@ class MainActivity : ComponentActivity() {
             "dispatched_to_http_control" -> "Передано в ESP32"
             "executing" -> "Виконується"
             "executed" -> "Команду виконано"
+            "done" -> "ESP підтвердила команду"
+            "unknown" -> "Результат уточнюється"
+            "busy" -> "Механізм зайнятий"
+            "expired" -> "Строк дії минув"
+            "error" -> "Помилка"
             "rejected" -> "Відхилено"
             "failed" -> "Помилка"
             else -> status
@@ -2918,6 +3473,12 @@ class MainActivity : ComponentActivity() {
     private data class G2PanelRefs(
         val zone: G1ZoneCardRefs,
         val controllerBody: TextView,
+    )
+
+    private data class G1HistoryPanelRefs(
+        val status: TextView,
+        val chart: G1HistoryChartView,
+        val rangeButtons: Map<G1HistoryRange, TextView>,
     )
 
     private data class G1InfoCardRefs(

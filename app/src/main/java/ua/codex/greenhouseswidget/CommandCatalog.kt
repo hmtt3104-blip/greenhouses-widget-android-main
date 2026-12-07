@@ -35,7 +35,6 @@ object CommandCatalog {
                 CommandActionOption("full_close", "Закрити все"),
                 CommandActionOption("stop", "Стоп"),
                 CommandActionOption("reset_alarm", "Скинути тривогу"),
-                CommandActionOption("clear_wifi", "Очистити Wi-Fi"),
             )
 
             "g1.zone1", "g1.zone2" -> listOf(
@@ -65,7 +64,6 @@ object CommandCatalog {
                 CommandActionOption("full_close", "Закрити повністю"),
                 CommandActionOption("extra_close", "Дотяжка"),
                 CommandActionOption("stop", "Стоп"),
-                CommandActionOption("clear_wifi", "Очистити Wi-Fi"),
                 CommandActionOption("update_config", "Застосувати параметри"),
             )
 

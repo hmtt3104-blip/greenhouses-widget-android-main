@@ -1,5 +1,6 @@
 package ua.codex.greenhouseswidget
 
+import android.os.SystemClock
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -92,6 +93,7 @@ private data class RunRequest(
     val durationSec: Double?,
     val commandId: String,
     val startedAtMs: Long,
+    val startedAtElapsedRealtimeMs: Long,
 )
 
 @Composable
@@ -166,22 +168,25 @@ internal fun HomeQuickActions(
     LaunchedEffect(acknowledgedRequestId) {
         val acknowledgedId = acknowledgedRequestId ?: return@LaunchedEffect
         val current = request?.takeIf { it.id == acknowledgedId } ?: return@LaunchedEffect
-        val liveDurationSec = current.durationSec
-        if (liveDurationSec == null) {
+        if (current.durationSec == null) {
             phase = TimedControlState.Error
             delay(ResultHoldMs)
             reset(current.id)
-            return@LaunchedEffect
         }
+    }
+
+    LaunchedEffect(request?.id) {
+        val current = request ?: return@LaunchedEffect
+        val liveDurationSec = current.durationSec ?: return@LaunchedEffect
 
         phase = TimedControlState.Running
         remainingSec = ceil(liveDurationSec).toInt()
-        val durationNanos = (liveDurationSec * 1_000_000_000.0).toLong().coerceAtLeast(1L)
-        val startedAtNanos = withFrameNanos { it }
+        val durationMs = (liveDurationSec * 1_000.0).toLong().coerceAtLeast(1L)
         while (progress < 1f) {
-            val elapsedNanos = (withFrameNanos { it } - startedAtNanos)
-                .coerceIn(0L, durationNanos)
-            progress = elapsedNanos.toFloat() / durationNanos.toFloat()
+            withFrameNanos { }
+            val elapsedMs = (SystemClock.elapsedRealtime() - current.startedAtElapsedRealtimeMs)
+                .coerceIn(0L, durationMs)
+            progress = elapsedMs.toFloat() / durationMs.toFloat()
             remainingSec = ceil(liveDurationSec * (1f - progress)).toInt()
         }
 
@@ -194,10 +199,19 @@ internal fun HomeQuickActions(
 
     fun start(action: ControlAction, dispatch: () -> String?) {
         if (phase != TimedControlState.Idle && !homeActionsAreOpposite(activeAction, action)) return
+        val clickedAtMs = System.currentTimeMillis()
+        val clickedAtElapsedRealtimeMs = SystemClock.elapsedRealtime()
         val commandId = dispatch() ?: run {
             requestId += 1
             val failedId = requestId
-            request = RunRequest(failedId, action, null, "", System.currentTimeMillis())
+            request = RunRequest(
+                failedId,
+                action,
+                null,
+                "",
+                clickedAtMs,
+                clickedAtElapsedRealtimeMs,
+            )
             activeAction = action
             showError(failedId)
             return
@@ -209,13 +223,18 @@ internal fun HomeQuickActions(
         activeAction = action
         progress = 0f
         remainingSec = confirmedDuration?.let { ceil(it).toInt() } ?: 0
-        phase = TimedControlState.Sending
+        phase = if (confirmedDuration != null) {
+            TimedControlState.Running
+        } else {
+            TimedControlState.Sending
+        }
         request = RunRequest(
             id = requestId,
             action = action,
             durationSec = confirmedDuration,
             commandId = commandId,
-            startedAtMs = System.currentTimeMillis(),
+            startedAtMs = clickedAtMs,
+            startedAtElapsedRealtimeMs = clickedAtElapsedRealtimeMs,
         )
     }
 

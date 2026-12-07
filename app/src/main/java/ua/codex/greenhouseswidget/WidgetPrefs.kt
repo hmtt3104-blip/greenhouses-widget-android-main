@@ -15,6 +15,7 @@ object WidgetPrefs {
     private const val KEY_FIREBASE_DATABASE_URL = "firebase_database_url"
     private const val KEY_FIREBASE_G1_LATEST_PATH = "firebase_g1_latest_path"
     private const val KEY_FIREBASE_G1_SETTINGS_PATH = "firebase_g1_settings_path"
+    private const val KEY_FIREBASE_G1_HISTORY_PATH = "firebase_g1_history_path"
     private const val KEY_FIREBASE_G1_COMMANDS_PENDING_PATH = "firebase_g1_commands_pending_path"
     private const val KEY_FIREBASE_G1_COMMANDS_HISTORY_PATH = "firebase_g1_commands_history_path"
     private const val KEY_FIREBASE_G2_LATEST_PATH = "firebase_g2_latest_path"
@@ -34,6 +35,7 @@ object WidgetPrefs {
         "https://greenhouse-2-cloud-fbf68-default-rtdb.europe-west1.firebasedatabase.app"
     private const val DEFAULT_FIREBASE_G1_LATEST_PATH = "greenhouses/g1/state"
     private const val DEFAULT_FIREBASE_G1_SETTINGS_PATH = G1SettingsFirebaseContract.DEFAULT_PATH
+    private const val DEFAULT_FIREBASE_G1_HISTORY_PATH = "greenhouses/g1/history/samples"
     private const val DEFAULT_FIREBASE_G1_COMMANDS_PENDING_PATH = "greenhouses/g1/commands/pending"
     private const val DEFAULT_FIREBASE_G1_COMMANDS_HISTORY_PATH = "greenhouses/g1/commands/history"
     private const val DEFAULT_FIREBASE_G2_LATEST_PATH = "greenhouses/g2/state"
@@ -81,6 +83,10 @@ object WidgetPrefs {
         }
         if (prefs.getString(KEY_FIREBASE_G1_SETTINGS_PATH, null).isNullOrBlank()) {
             editor.putString(KEY_FIREBASE_G1_SETTINGS_PATH, DEFAULT_FIREBASE_G1_SETTINGS_PATH)
+            changed = true
+        }
+        if (prefs.getString(KEY_FIREBASE_G1_HISTORY_PATH, null).isNullOrBlank()) {
+            editor.putString(KEY_FIREBASE_G1_HISTORY_PATH, DEFAULT_FIREBASE_G1_HISTORY_PATH)
             changed = true
         }
         if (prefs.getString(KEY_FIREBASE_G1_COMMANDS_PENDING_PATH, null).isNullOrBlank()) {
@@ -269,6 +275,17 @@ object WidgetPrefs {
             .edit()
             .putString(KEY_FIREBASE_G1_SETTINGS_PATH, value.trim().trim('/'))
             .apply()
+    }
+
+    fun firebaseG1HistoryPath(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(
+            KEY_FIREBASE_G1_HISTORY_PATH,
+            DEFAULT_FIREBASE_G1_HISTORY_PATH,
+        )
+            ?.trim('/')
+            .orEmpty()
+            .ifBlank { DEFAULT_FIREBASE_G1_HISTORY_PATH }
     }
 
     fun firebaseG1CommandsPendingPath(context: Context): String {

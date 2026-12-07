@@ -17,6 +17,7 @@ object GreenhousesWidgetUpdater {
         context: Context,
         preferFresh: Boolean = true,
         onComplete: (() -> Unit)? = null,
+        preferLocalCached: Boolean = false,
     ) {
         val appWidgetManager = AppWidgetManager.getInstance(context)
         val componentName = ComponentName(context, GreenhousesWidgetProvider::class.java)
@@ -43,34 +44,26 @@ object GreenhousesWidgetUpdater {
             return
         }
 
-        appWidgetIds.forEach { id ->
-            appWidgetManager.updateAppWidget(id, buildLoadingViews(context))
-        }
-
         executor.execute {
-            val result = runCatching {
-                if (preferFresh) {
-                    BridgeRepository.refreshLatest(context)
-                } else {
-                    BridgeRepository.loadLatest(context)
+            try {
+                val result = runCatching {
+                    if (preferLocalCached) {
+                        BridgeStore.loadSnapshot(context, local = true) ?: BridgeRepository.loadLatest(context)
+                    } else if (preferFresh) {
+                        BridgeRepository.refreshLatest(context)
+                    } else {
+                        BridgeRepository.loadLatest(context)
+                    }
                 }
-            }
-            val views = result.fold(
-                onSuccess = {
-                    buildSuccessViews(context, it, BridgeRepository.latestCommandState(context))
-                },
-                onFailure = {
-                    buildErrorViews(
-                        context,
-                        it.message ?: "Bridge cache error",
-                    )
-                },
-            )
+                val views = result.fold(
+                    onSuccess = { buildSuccessViews(context, it, BridgeRepository.latestCommandState(context)) },
+                    onFailure = { buildErrorViews(context, it.message ?: "Bridge cache error") },
+                )
 
-            appWidgetIds.forEach { id ->
-                appWidgetManager.updateAppWidget(id, views)
+                appWidgetIds.forEach { id -> appWidgetManager.updateAppWidget(id, views) }
+            } finally {
+                onComplete?.invoke()
             }
-            onComplete?.invoke()
         }
     }
 
@@ -170,7 +163,7 @@ object GreenhousesWidgetUpdater {
         cached: CachedSnapshot,
     ): Pair<TemperatureNodeSnapshot, Boolean> {
         val cachedNode = cached.snapshot.temperatureNode
-        if (!shouldUseDirectTemperatureNode(cachedNode)) {
+        if (cached.source == LocalClimateApi.SOURCE || !shouldUseDirectTemperatureNode(cachedNode)) {
             return cachedNode to false
         }
 
@@ -311,6 +304,7 @@ object GreenhousesWidgetUpdater {
     private fun formatSource(source: String): String {
         return when (source) {
             "telegram_bridge" -> "Telegram bridge"
+            LocalClimateApi.SOURCE -> "Локально"
             "legacy_http_bootstrap" -> "HTTP bootstrap"
             else -> source.replace('_', ' ')
         }

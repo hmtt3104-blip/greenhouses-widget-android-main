@@ -10,8 +10,14 @@ object BridgeRepository {
     }
 
     fun refreshLatest(context: Context): CachedSnapshot {
-        return bootstrapFromFirebase(context)
+        val local = runCatching {
+            LocalClimateApi.wifiNetwork(context)?.let { network ->
+                LocalClimateApi.cacheSnapshot(context, LocalClimateApi.snapshot(context, network))
+            }
+        }.getOrNull()
+        return local ?: bootstrapFromFirebase(context)
             ?: BridgeStore.loadSnapshot(context)
+            ?: BridgeStore.loadSnapshot(context, local = true)
             ?: bootstrapFromLegacyHttp(context)
     }
 

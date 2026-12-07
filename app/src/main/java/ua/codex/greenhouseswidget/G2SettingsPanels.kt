@@ -22,6 +22,7 @@ import kotlin.math.abs
 /** UI controller for the independent single-zone G2 settings contract. */
 class G2SettingsPanelCoordinator(
     private val activity: ComponentActivity,
+    private val dispatchSettingsUpdate: (String, Map<String, Any?>) -> String?,
 ) {
     private val panels = mutableListOf<ApplyPanel>()
     private var snapshot: G2SettingsSnapshot? = null
@@ -233,47 +234,35 @@ class G2SettingsPanelCoordinator(
             }
             requested[key] = number
         }
-        val prepared = runCatching {
-            BridgeCommandComposer.prepare(
-                context = activity,
-                target = "g2",
-                action = "update_config",
-                mode = null,
-                extraParams = requested,
-            )
-        }.getOrElse {
-            panel.status.text = it.message ?: "Не вдалося підготувати команду"
+        panel.requested = requested
+        setPhase(panel, Phase.Sending)
+        val commandId = dispatchSettingsUpdate("g2", requested)
+        panel.commandId = commandId
+        if (commandId == null) {
+            panel.status.text = "Не вдалося надіслати налаштування"
             setPhase(panel, Phase.Error)
             return
         }
-        panel.commandId = prepared.cmdId
-        panel.requested = requested
-        setPhase(panel, Phase.Sending)
-
-        Thread {
-            val result = FirebaseG2CommandRepository.enqueue(
-                context = activity,
-                prepared = prepared,
-                mode = null,
-                extraParams = requested,
-            )
-            BridgeStore.saveCommandState(activity, result.state)
-            activity.runOnUiThread {
-                if (result.ok) {
-                    renderCommandState(panel, result.state)
-                } else {
-                    panel.status.text = result.state.detail ?: "Команду не прийнято"
-                    setPhase(panel, Phase.Error)
-                }
+        panel.root.postDelayed({
+            if (panel.commandId == commandId && panel.phase in setOf(Phase.Sending, Phase.Verifying)) {
+                panel.status.text = "Не отримано підтвердження. Перевірте актуальні значення контролера."
+                setPhase(panel, Phase.Error)
             }
-        }.start()
+        }, SETTINGS_CONFIRMATION_TIMEOUT_MS)
     }
 
     private fun renderCommandState(panel: ApplyPanel, state: BridgeCommandState) {
         if (state.cmdId != panel.commandId) return
         when (state.status.trim().lowercase(Locale.ROOT)) {
-            "pending", "processing", "prepared_for_telegram" -> setPhase(panel, Phase.Sending)
-            "sent_to_esp", "esp_ack", "executing" -> setPhase(panel, Phase.Verifying)
+            "unknown" -> {
+                panel.status.text = state.detail ?: "Очікуємо підтвердження контролера"
+                setPhase(panel, Phase.Verifying)
+            }
+            "pending", "queued", "prepared_for_telegram", "sent_to_telegram", "sent_direct" ->
+                setPhase(panel, Phase.Sending)
+            "processing", "received_by_raspberry", "validated", "accepted",
+            "dispatched_to_http_control", "sent_to_esp", "esp_ack", "executing" ->
+                setPhase(panel, Phase.Verifying)
             "done", "executed" -> {
                 val matches = state.settingsReadbackVerified == true &&
                     requestedMatches(panel.requested, state.effectiveSettings)
@@ -296,7 +285,7 @@ class G2SettingsPanelCoordinator(
                     setPhase(panel, Phase.Error)
                 }
             }
-            "rejected", "failed", "error", "expired", "timeout", "timed_out" -> {
+            "rejected", "failed", "error", "expired", "busy", "timeout", "timed_out" -> {
                 panel.status.text = state.detail ?: "Контролер не зберіг налаштування"
                 setPhase(panel, Phase.Error)
             }
@@ -379,6 +368,7 @@ class G2SettingsPanelCoordinator(
 
     private companion object {
         const val APPLIED_HOLD_MS = 3_000L
+        const val SETTINGS_CONFIRMATION_TIMEOUT_MS = 150_000L
         const val ERROR_HOLD_MS = 1_500L
         val SURFACE = Color.parseColor("#151816")
         val ELEVATED = Color.parseColor("#1B1F1C")

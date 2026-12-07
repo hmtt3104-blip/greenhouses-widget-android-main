@@ -1,5 +1,6 @@
 package ua.codex.greenhouseswidget
 
+import android.os.SystemClock
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -26,7 +27,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 
-private const val ShadeDemoEspAckDelayMs = 650L
 private const val ShadeResultHoldMs = 850L
 private const val ShadeStopHoldMs = 1_000L
 
@@ -38,87 +38,160 @@ private enum class ShadeAction {
 private data class ShadeRunRequest(
     val id: Long,
     val action: ShadeAction,
-    val durationSec: Int,
+    val durationSec: Double?,
+    val commandId: String,
+    val startedAtMs: Long,
+    val startedAtElapsedRealtimeMs: Long,
 )
 
 @Composable
 internal fun G1ShadePhysicalControls(
-    openDurationSec: Int,
-    closeDurationSec: Int,
-    onOpen: () -> Unit,
-    onClose: () -> Unit,
-    onStop: () -> Unit,
+    commandFeed: List<BridgeCommandState>,
+    durationSec: () -> Double?,
+    onOpen: () -> String?,
+    onClose: () -> String?,
+    onStop: () -> String?,
     modifier: Modifier = Modifier,
 ) {
     var phase by remember { mutableStateOf(TimedControlState.Idle) }
     var activeAction by remember { mutableStateOf<ShadeAction?>(null) }
     var request by remember { mutableStateOf<ShadeRunRequest?>(null) }
     var requestId by remember { mutableStateOf(0L) }
+    var acknowledgedRequestId by remember { mutableStateOf<Long?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var remainingSec by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(request) {
-        val current = request ?: return@LaunchedEffect
-        if (current.durationSec <= 0) {
-            phase = TimedControlState.Error
+    fun reset(currentId: Long) {
+        if (request?.id != currentId) return
+        request = null
+        acknowledgedRequestId = null
+        phase = TimedControlState.Idle
+        activeAction = null
+        progress = 0f
+        remainingSec = 0
+    }
+
+    fun showError(currentId: Long) {
+        if (request?.id != currentId) return
+        acknowledgedRequestId = null
+        phase = TimedControlState.Error
+        progress = 0f
+        remainingSec = 0
+        scope.launch {
             delay(ShadeResultHoldMs)
-            phase = TimedControlState.Idle
-            activeAction = null
-            request = null
+            reset(currentId)
+        }
+    }
+
+    LaunchedEffect(request?.id, commandFeed) {
+        val current = request ?: return@LaunchedEffect
+        val interruption = commandFeed.firstOrNull { state ->
+            state.cmdId != current.commandId &&
+                state.updatedAtMs >= current.startedAtMs &&
+                state.interruptsShade(current.action)
+        }
+        if (interruption != null) {
+            reset(current.id)
             return@LaunchedEffect
         }
 
-        try {
-            phase = TimedControlState.Sending
-            progress = 0f
-            remainingSec = current.durationSec
-            delay(ShadeDemoEspAckDelayMs)
+        val command = commandFeed.firstOrNull { it.cmdId == current.commandId }
+            ?: return@LaunchedEffect
+        if (command.isShadeFailureState()) {
+            showError(current.id)
+            return@LaunchedEffect
+        }
 
+        val acknowledged = command.status.equals("esp_ack", ignoreCase = true) ||
+            command.status.equals("executing", ignoreCase = true) ||
+            command.history.any { it.status.equals("esp_ack", ignoreCase = true) }
+        if (acknowledged) {
+            acknowledgedRequestId = current.id
+        } else if (command.isShadeSuccessfulTerminalState()) {
+            showError(current.id)
+        }
+    }
+
+    LaunchedEffect(acknowledgedRequestId) {
+        val acknowledgedId = acknowledgedRequestId ?: return@LaunchedEffect
+        val current = request?.takeIf { it.id == acknowledgedId } ?: return@LaunchedEffect
+        if (current.durationSec == null) {
+            phase = TimedControlState.Completed
+            delay(ShadeResultHoldMs)
+            reset(current.id)
+        }
+    }
+
+    LaunchedEffect(request?.id) {
+        val current = request ?: return@LaunchedEffect
+        val liveDurationSec = current.durationSec ?: return@LaunchedEffect
+
+        try {
             phase = TimedControlState.Running
-            val durationNanos = current.durationSec * 1_000_000_000L
-            val startedAtNanos = withFrameNanos { it }
+            remainingSec = ceil(liveDurationSec).toInt()
+            val durationMs = (liveDurationSec * 1_000.0).toLong().coerceAtLeast(1L)
             while (progress < 1f) {
-                val elapsedNanos = (withFrameNanos { it } - startedAtNanos)
-                    .coerceIn(0L, durationNanos)
-                progress = elapsedNanos.toFloat() / durationNanos.toFloat()
-                remainingSec = ceil(current.durationSec * (1f - progress)).toInt()
+                withFrameNanos { }
+                val elapsedMs = (SystemClock.elapsedRealtime() - current.startedAtElapsedRealtimeMs)
+                    .coerceIn(0L, durationMs)
+                progress = elapsedMs.toFloat() / durationMs.toFloat()
+                remainingSec = ceil(liveDurationSec * (1f - progress)).toInt()
             }
 
             progress = 1f
             remainingSec = 0
             phase = TimedControlState.Completed
             delay(ShadeResultHoldMs)
-            phase = TimedControlState.Idle
-            progress = 0f
-            activeAction = null
-            request = null
+            reset(current.id)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Throwable) {
-            phase = TimedControlState.Error
-            progress = 0f
-            delay(ShadeResultHoldMs)
-            phase = TimedControlState.Idle
-            activeAction = null
-            request = null
+            showError(current.id)
         }
     }
 
-    fun start(action: ShadeAction, durationSec: Int, dispatch: () -> Unit) {
+    fun start(action: ShadeAction, dispatch: () -> String?) {
         if (phase != TimedControlState.Idle) return
-        dispatch()
+        val clickedAtMs = System.currentTimeMillis()
+        val clickedAtElapsedRealtimeMs = SystemClock.elapsedRealtime()
+        val commandId = dispatch() ?: run {
+            requestId += 1
+            val failedId = requestId
+            request = ShadeRunRequest(
+                id = failedId,
+                action = action,
+                durationSec = null,
+                commandId = "",
+                startedAtMs = clickedAtMs,
+                startedAtElapsedRealtimeMs = clickedAtElapsedRealtimeMs,
+            )
+            activeAction = action
+            showError(failedId)
+            return
+        }
+        val confirmedDuration = durationSec()
+            ?.takeIf { it.isFinite() && it > 0.0 }
         requestId += 1
+        acknowledgedRequestId = null
         activeAction = action
         progress = 0f
-        remainingSec = durationSec.coerceAtLeast(0)
-        phase = TimedControlState.Sending
-        request = ShadeRunRequest(requestId, action, durationSec)
+        remainingSec = confirmedDuration?.let { ceil(it).toInt() } ?: 0
+        phase = if (confirmedDuration != null) TimedControlState.Running else TimedControlState.Sending
+        request = ShadeRunRequest(
+            id = requestId,
+            action = action,
+            durationSec = confirmedDuration,
+            commandId = commandId,
+            startedAtMs = clickedAtMs,
+            startedAtElapsedRealtimeMs = clickedAtElapsedRealtimeMs,
+        )
     }
 
     fun stop() {
         onStop()
         request = null
+        acknowledgedRequestId = null
         phase = TimedControlState.Stopped
         progress = 0f
         remainingSec = 0
@@ -168,13 +241,13 @@ internal fun G1ShadePhysicalControls(
                     idleLabel = "Відкрити",
                     runningLabel = "Відкривається...",
                     state = stateFor(ShadeAction.Open),
-                    durationSec = openDurationSec.toDouble(),
+                    durationSec = request?.takeIf { it.action == ShadeAction.Open }?.durationSec ?: 0.0,
                     remainingSec = remainingSec,
                     progress = if (activeAction == ShadeAction.Open) progress else 0f,
                     accent = ShadeColors.Primary,
                     enhancedRelief = true,
                     enabled = phase == TimedControlState.Idle,
-                    onClick = { start(ShadeAction.Open, openDurationSec, onOpen) },
+                    onClick = { start(ShadeAction.Open, onOpen) },
                     modifier = Modifier.fillMaxWidth().height(64.dp),
                 )
             }
@@ -184,13 +257,13 @@ internal fun G1ShadePhysicalControls(
                     idleLabel = "Закрити",
                     runningLabel = "Закривається...",
                     state = stateFor(ShadeAction.Close),
-                    durationSec = closeDurationSec.toDouble(),
+                    durationSec = request?.takeIf { it.action == ShadeAction.Close }?.durationSec ?: 0.0,
                     remainingSec = remainingSec,
                     progress = if (activeAction == ShadeAction.Close) progress else 0f,
                     accent = ShadeColors.Primary,
                     enhancedRelief = true,
                     enabled = phase == TimedControlState.Idle,
-                    onClick = { start(ShadeAction.Close, closeDurationSec, onClose) },
+                    onClick = { start(ShadeAction.Close, onClose) },
                     modifier = Modifier.fillMaxWidth().height(64.dp),
                 )
             }
@@ -213,6 +286,32 @@ internal fun G1ShadePhysicalControls(
         }
     }
 }
+
+private fun BridgeCommandState.interruptsShade(active: ShadeAction): Boolean {
+    val normalizedTarget = target?.trim()?.lowercase().orEmpty()
+    val normalizedAction = action?.trim()?.lowercase().orEmpty()
+    if (normalizedTarget != "g1.aux") return false
+    if (normalizedAction in setOf("stop", "aux_stop")) return true
+    val direction = when (normalizedAction) {
+        "open", "aux_open" -> ShadeAction.Open
+        "close", "aux_close" -> ShadeAction.Close
+        else -> null
+    } ?: return false
+    return direction != active
+}
+
+private fun BridgeCommandState.isShadeFailureState(): Boolean =
+    status.trim().lowercase() in setOf(
+        "rejected",
+        "failed",
+        "error",
+        "expired",
+        "timeout",
+        "timed_out",
+    )
+
+private fun BridgeCommandState.isShadeSuccessfulTerminalState(): Boolean =
+    status.trim().lowercase() in setOf("done", "executed")
 
 @Composable
 private fun shadeControlWeight(target: Float, label: String) = animateFloatAsState(

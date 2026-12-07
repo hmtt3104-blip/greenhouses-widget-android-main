@@ -83,6 +83,13 @@ object FirebaseSystemStatusRepository {
         )
     }
 
+    fun parseLocal(json: JSONObject): SystemStatusSnapshot = SystemStatusSnapshot(
+        watchdogStatus = json.optJSONObject("watchdog")?.let(::parseWatchdogStatus),
+        watchdogAlerts = parseWatchdogAlerts(json.opt("watchdog_alerts")),
+        advisorStatus = json.optJSONObject("advisor")?.let(::parseAdvisorStatus),
+        advisorReport = json.optJSONObject("advisor_report")?.let(::parseAdvisorReport),
+    )
+
     private fun parseWatchdogStatus(json: JSONObject): WatchdogStatus {
         return WatchdogStatus(
             online = json.optBooleanOrNull("online"),
