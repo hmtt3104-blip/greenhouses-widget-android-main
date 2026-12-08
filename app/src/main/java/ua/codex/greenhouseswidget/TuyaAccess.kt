@@ -24,6 +24,19 @@ internal data class TuyaCycle(
     val offMinutes: Int,
 )
 
+internal data class TuyaRelayCycle(
+    val onMinutes: Int,
+    val offMinutes: Int,
+    val quietStart: Int?,
+    val quietEnd: Int?,
+    val phase: String,
+    val startedAtMs: Long,
+    val expectedOn: Boolean,
+    val nextAtMs: Long?,
+) {
+    val active: Boolean get() = phase != "idle"
+}
+
 internal data class TuyaDevice(
     val alias: String,
     val name: String,
@@ -37,6 +50,8 @@ internal data class TuyaDevice(
     val countdown: Int?,
     val cycles: List<TuyaCycle>,
     val canCycle: Boolean,
+    val canRunCycle: Boolean,
+    val relayCycle: TuyaRelayCycle?,
     val temperatureC: Double?,
     val humidityPct: Double?,
 ) {
@@ -149,6 +164,14 @@ internal object TuyaAccess {
             devices.keys().asSequence().sorted().map { alias ->
                 val device = devices.getJSONObject(alias)
                 val cycles = device.optJSONArray("cycles")
+                val relayCycle = device.optJSONObject("relay_cycle")?.let { run ->
+                    TuyaRelayCycle(
+                        run.getInt("on_minutes"), run.getInt("off_minutes"),
+                        run.optionalInt("quiet_start"), run.optionalInt("quiet_end"),
+                        run.getString("phase"), run.getLong("started_at_ms"),
+                        run.getBoolean("expected_on"), (run.opt("next_at_ms") as? Number)?.toLong(),
+                    )
+                }
                 TuyaDevice(
                     alias, device.optString("name", alias), device.optString("kind"),
                     device.optBoolean("online"), device.optLong("updated_at_ms"),
@@ -162,6 +185,7 @@ internal object TuyaAccess {
                             cycle.getInt("on_minutes"), cycle.getInt("off_minutes"))
                     },
                     device.optBoolean("can_cycle"),
+                    device.optBoolean("can_run_cycle"), relayCycle,
                     device.metric("temperature_c"), device.metric("humidity_pct"),
                 )
             }.toList(),
@@ -170,5 +194,6 @@ internal object TuyaAccess {
     }
 
     private fun JSONObject.metric(name: String) = (opt(name) as? Number)?.toDouble()
+    private fun JSONObject.optionalInt(name: String) = (opt(name) as? Number)?.toInt()
 }
 

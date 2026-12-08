@@ -4,11 +4,12 @@ import android.app.AlertDialog
 import android.content.Context
 import android.text.InputType
 import android.widget.ArrayAdapter
-import android.widget.Button
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -44,43 +45,49 @@ internal object TuyaDialogs {
         }
     }
 
-    fun cycle(context: Context, existing: TuyaCycle?, submit: (Map<String, Any?>) -> Unit) {
+    fun relayCycle(
+        context: Context,
+        existing: TuyaRelayCycle?,
+        legacy: TuyaCycle?,
+        submit: (Map<String, Any?>) -> Unit,
+    ) {
         val content = form(context)
-        val on = field(content, "Увімкнено, хв", (existing?.onMinutes ?: 15).toString())
-        val off = field(content, "Вимкнено, хв", (existing?.offMinutes ?: 15).toString())
-        val start = field(content, "Початок, гг:хх", clock(existing?.startMinute ?: 480), false)
-        val end = field(content, "Кінець, гг:хх", clock(existing?.endMinute ?: 1080), false)
-        var mask = existing?.days ?: 127
-        val repeat = Button(context).apply { text = dayLabels(mask) }
-        content.addView(TextView(context).apply { text = "Дні повторення" })
-        content.addView(repeat)
-        repeat.setOnClickListener {
-            val selected = BooleanArray(days.size) { mask and (1 shl it) != 0 }
-            AlertDialog.Builder(context)
-                .setTitle("Дні повторення")
-                .setMultiChoiceItems(days, selected) { _, index, checked -> selected[index] = checked }
-                .setNeutralButton("Один раз") { _, _ -> mask = 0; repeat.text = dayLabels(mask) }
-                .setNegativeButton("Скасувати", null)
-                .setPositiveButton("Готово") { _, _ ->
-                    mask = selected.indices.sumOf { if (selected[it]) 1 shl it else 0 }
-                    repeat.text = dayLabels(mask)
-                }.show()
+        content.addView(TextView(context).apply {
+            text = if (legacy?.enabled == true) {
+                "Запуск замінить старий розклад і відразу ввімкне розетку."
+            } else "Розетка ввімкнеться одразу. Відлік почнеться після підтвердження."
+        })
+        val on = field(content, "Робота, хв", (existing?.onMinutes ?: legacy?.onMinutes ?: 5).toString())
+        val off = field(content, "Пауза, хв", (existing?.offMinutes ?: legacy?.offMinutes ?: 10).toString())
+        val quietHours = Switch(context).apply {
+            text = "Щоденна перерва за годинами"
+            isChecked = existing?.quietStart != null
         }
-        open(context, "Цикл розетки", content, "Активувати розклад") {
+        content.addView(quietHours)
+        val quiet = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (quietHours.isChecked) View.VISIBLE else View.GONE
+        }
+        val from = field(quiet, "Вимкнено з, гг:хх", clock(existing?.quietStart ?: 1080), false)
+        val to = field(quiet, "Вимкнено до, гг:хх", clock(existing?.quietEnd ?: 1200), false)
+        content.addView(quiet)
+        quietHours.setOnCheckedChangeListener { _, checked ->
+            quiet.visibility = if (checked) View.VISIBLE else View.GONE
+        }
+        open(context, "Цикл розетки", content, "Запустити цикл") {
             val onMins = on.text.toString().trim().toIntOrNull()
             val offMins = off.text.toString().trim().toIntOrNull()
-            val startMins = parseClock(start.text.toString())
-            val endMins = parseClock(end.text.toString())
+            val startMins = if (quietHours.isChecked) parseClock(from.text.toString()) else null
+            val endMins = if (quietHours.isChecked) parseClock(to.text.toString()) else null
             when {
                 onMins == null || onMins !in 1..1440 -> on.error = "Від 1 до 1440 хвилин"
                 offMins == null || offMins !in 1..1440 -> off.error = "Від 1 до 1440 хвилин"
-                startMins == null -> start.error = "Вкажіть час у форматі гг:хх"
-                endMins == null -> end.error = "Вкажіть час у форматі гг:хх"
-                (endMins - startMins + 1440) % 1440 < 2 -> end.error = "Проміжок від 2 хвилин"
-                mask == 0 && endMins < startMins -> end.error = "Виберіть дні для циклу через північ"
+                quietHours.isChecked && startMins == null -> from.error = "Вкажіть час у форматі гг:хх"
+                quietHours.isChecked && endMins == null -> to.error = "Вкажіть час у форматі гг:хх"
+                quietHours.isChecked && startMins == endMins -> to.error = "Час початку й кінця має відрізнятися"
                 else -> {
                     submit(mapOf("on_minutes" to onMins, "off_minutes" to offMins,
-                        "start_minute" to startMins, "end_minute" to endMins, "days" to mask))
+                        "quiet_start" to startMins, "quiet_end" to endMins))
                     return@open true
                 }
             }

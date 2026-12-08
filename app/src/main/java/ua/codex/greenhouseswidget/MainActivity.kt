@@ -555,7 +555,9 @@ class MainActivity : ComponentActivity() {
             val card = g1InfoCard(device.name)
             val enabled = isLive && device.isLive() && !controller.working && snapshot?.readOnly == false
             val relay = device.relay
-            val cycleRunning = device.cycles.any { it.enabled }
+            val run = device.relayCycle
+            val legacyCycle = device.cycles.firstOrNull { it.enabled }
+            val cycleRunning = run?.active == true || legacyCycle != null
             val countdown = device.countdown ?: 0
             card.body.text = buildList {
                 if (!device.isLive() || !isLive) add("Останні показання · пристрій недоступний")
@@ -592,56 +594,77 @@ class MainActivity : ComponentActivity() {
                 })
                 card.root.addView(row)
             }
-            if (device.canCycle) {
-                device.cycles.forEachIndexed { index, cycle ->
-                    val row = g1ActionRow()
-                    val label = if (cycle.enabled) "Розклад активний" else "Цикл збережено"
-                    row.addView(tuyaButton("$label · ${cycle.onMinutes}/${cycle.offMinutes} хв",
-                        enabled && countdown == 0) {
-                        TuyaDialogs.cycle(this, cycle) { params ->
-                            controller.send(device, "cycle_set", params + ("slot" to index))
+            if (legacyCycle != null) {
+                val start = TuyaDialogs.clock(legacyCycle.startMinute)
+                val end = TuyaDialogs.clock(legacyCycle.endMinute)
+                val nextDay = if (legacyCycle.endMinute < legacyCycle.startMinute) " (+1 доба)" else ""
+                card.root.addView(tuyaCycleLabel(
+                    "Розклад у розетці · ${legacyCycle.onMinutes}/${legacyCycle.offMinutes} хв\n" +
+                        "$start–$end$nextDay · ${TuyaDialogs.dayLabels(legacyCycle.days)}",
+                ))
+            }
+            if (run?.active == true) {
+                card.root.addView(tuyaCycleStatus(run, relay, isLive && device.isLive()))
+            }
+            if (device.canRunCycle) {
+                val launch = if (run?.active == true) "Перезапустити цикл" else "Запустити цикл"
+                card.root.addView(g1ActionRow().apply {
+                    addView(tuyaButton(launch, enabled && countdown == 0 && run?.phase != "stopping") {
+                        TuyaDialogs.relayCycle(this@MainActivity, run, legacyCycle ?: device.cycles.firstOrNull()) { params ->
+                            controller.send(device, "cycle_run_start", params)
                         }
                     })
-                    card.root.addView(row)
-                    val window = TextView(this).apply {
-                        setTextColor(homeSecondary)
-                        setPadding(dp(6), dp(5), dp(6), 0)
-                        val scheduleTime = java.time.LocalDateTime.now(tuyaScheduleZone)
-                        val phase = if (isLive && device.isLive()) cycle.phaseAt(scheduleTime) else null
-                        text = buildString {
-                            append("${TuyaDialogs.clock(cycle.startMinute)}–${TuyaDialogs.clock(cycle.endMinute)} · ${TuyaDialogs.dayLabels(cycle.days)}")
-                            if (phase != null) {
-                                val next = phase.nextChange
-                                val format = if (next.toLocalDate() == scheduleTime.toLocalDate()) "HH:mm" else "dd.MM HH:mm"
-                                val at = next.format(java.time.format.DateTimeFormatter.ofPattern(format, java.util.Locale.ROOT))
-                                append('\n')
-                                append(when (phase.kind) {
-                                    TuyaCyclePhase.Kind.WAITING -> "За розкладом · старт о $at"
-                                    TuyaCyclePhase.Kind.WORKING -> "За розкладом · робота до $at"
-                                    TuyaCyclePhase.Kind.PAUSED -> "За розкладом · пауза до $at"
-                                })
-                            }
-                        }
-                    }
-                    card.root.addView(window)
-                }
-                if (device.cycles.isEmpty()) {
-                    val row = g1ActionRow()
-                    row.addView(tuyaButton("Задати цикл", enabled && countdown == 0) {
-                        TuyaDialogs.cycle(this, null) { params ->
-                            controller.send(device, "cycle_set", params + ("slot" to 0))
-                        }
+                })
+            }
+            if (cycleRunning) {
+                val action = if (run?.active == true) "cycle_run_stop" else "cycle_stop"
+                card.root.addView(g1ActionRow().apply {
+                    addView(tuyaButton("Зупинити цикл", enabled && run?.phase != "stopping") {
+                        controller.send(device, action, emptyMap())
                     })
-                    card.root.addView(row)
-                }
-                if (cycleRunning) {
-                    val row = g1ActionRow()
-                    row.addView(tuyaButton("Зупинити цикл", enabled) { controller.send(device, "cycle_stop", emptyMap()) })
-                    card.root.addView(row)
-                }
+                })
             }
             zonesContent.addView(card.root)
         }
+    }
+
+    private fun tuyaCycleLabel(value: String) = TextView(this).apply {
+        setTextColor(homeSecondary)
+        setPadding(dp(6), dp(6), dp(6), 0)
+        text = value
+    }
+
+    private fun tuyaCycleStatus(run: TuyaRelayCycle, relay: Boolean?, live: Boolean): TextView {
+        val schedule = if (run.quietStart != null && run.quietEnd != null) {
+            "Вимкнено щодня ${TuyaDialogs.clock(run.quietStart)}–${TuyaDialogs.clock(run.quietEnd)}"
+        } else "Цілодобово"
+        val summary = "Цикл · ${run.onMinutes}/${run.offMinutes} хв\n$schedule"
+        val view = tuyaCycleLabel(summary)
+        val tick = object : Runnable {
+            override fun run() {
+                val remaining = run.nextAtMs?.minus(System.currentTimeMillis())
+                val phase = when {
+                    !live -> "Очікуємо зв’язок із розеткою"
+                    run.phase == "starting" -> "Очікуємо запуск"
+                    run.phase == "stopping" -> "Очікуємо вимкнення"
+                    relay != run.expectedOn || remaining != null && remaining <= 0 -> "Очікуємо підтвердження перемикання"
+                    run.phase == "quiet" -> "Перерва за годинами"
+                    run.phase == "on" -> "Робота"
+                    else -> "Пауза"
+                }
+                val seconds = remaining?.takeIf { it > 0 && live && relay == run.expectedOn }?.let { (it + 999) / 1000 }
+                view.text = if (seconds == null) "$summary\n$phase" else {
+                    val timer = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+                    "$summary\n$phase · $timer"
+                }
+                if (seconds != null) view.postDelayed(this, 1000)
+            }
+        }
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { tick.run() }
+            override fun onViewDetachedFromWindow(v: View) { v.removeCallbacks(tick) }
+        })
+        return view
     }
 
     private fun tuyaButton(label: String, available: Boolean, onClick: () -> Unit): TextView =

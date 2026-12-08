@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Network
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.util.concurrent.Executors
 
 internal class TuyaZoneController(
@@ -21,7 +22,12 @@ internal class TuyaZoneController(
     private var closed = false
     private var unconfirmedCycle: CycleReadback? = null
 
-    private data class CycleReadback(val alias: String, val slot: Int, val cycle: TuyaCycle, val sentAtMs: Long)
+    private data class CycleReadback(
+        val alias: String,
+        val previousStart: Long?,
+        val sentAtMs: Long,
+        val params: Map<String, Any?>,
+    )
 
     var snapshot: TuyaSnapshot? = null
         private set
@@ -89,7 +95,9 @@ internal class TuyaZoneController(
             return
         }
         val command = TuyaAccess.command(device.alias, action, params)
-        val cycleReadback = if (action == "cycle_set") buildCycleReadback(device.alias, params) else null
+        val cycleReadback = if (action == "cycle_run_start") {
+            CycleReadback(device.alias, current.relayCycle?.startedAtMs, SystemClock.elapsedRealtime(), params)
+        } else null
         unconfirmedCycle = null
         working = true
         message = "Очікуємо підтвердження розетки"
@@ -113,28 +121,20 @@ internal class TuyaZoneController(
         }
     }
 
-    private fun buildCycleReadback(alias: String, params: Map<String, Any?>): CycleReadback? {
-        val slot = params["slot"] as? Int ?: return null
-        val days = params["days"] as? Int ?: return null
-        val start = params["start_minute"] as? Int ?: return null
-        val end = params["end_minute"] as? Int ?: return null
-        val on = params["on_minutes"] as? Int ?: return null
-        val off = params["off_minutes"] as? Int ?: return null
-        return CycleReadback(alias, slot, TuyaCycle(true, days, start, end, on, off), System.currentTimeMillis())
-    }
-
     private fun reconcileCycle(fresh: TuyaSnapshot?) {
         val expected = unconfirmedCycle ?: return
         val now = System.currentTimeMillis()
-        if (now - expected.sentAtMs > 60_000L) {
+        if (SystemClock.elapsedRealtime() - expected.sentAtMs > 60_000L) {
             unconfirmedCycle = null
             return
         }
         if (fresh?.isLive(now) != true) return
         val device = fresh.devices.firstOrNull { it.alias == expected.alias } ?: return
-        if (device.isLive(now) && device.updatedAtMs >= expected.sentAtMs &&
-            device.cycles.getOrNull(expected.slot) == expected.cycle) {
-            message = "Розклад підтверджено зчитуванням із розетки"
+        val cycle = device.relayCycle ?: return
+        if (device.isLive(now) && cycle.active && cycle.startedAtMs > 0 && cycle.startedAtMs != expected.previousStart &&
+            cycle.onMinutes == expected.params["on_minutes"] && cycle.offMinutes == expected.params["off_minutes"] &&
+            cycle.quietStart == expected.params["quiet_start"] && cycle.quietEnd == expected.params["quiet_end"]) {
+            message = "Запуск циклу підтверджено"
             unconfirmedCycle = null
         }
     }
