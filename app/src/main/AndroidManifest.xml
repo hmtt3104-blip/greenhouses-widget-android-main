@@ -25,6 +25,10 @@
         </activity>
 
         <activity
+            android:name=".G2LightingPreviewActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".TelegramPacketImportActivity"
             android:exported="true">
             <intent-filter>

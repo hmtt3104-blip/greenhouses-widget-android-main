@@ -83,6 +83,8 @@ class MainActivity : ComponentActivity() {
     private var g1SettingsCoordinator: G1SettingsPanelCoordinator? = null
     private var g2PanelRefs: G2PanelRefs? = null
     private var g2SettingsCoordinator: G2SettingsPanelCoordinator? = null
+    private var g2LightingSummary: TextView? = null
+    private val lightingPreview by lazy { G2LightingPreviewState(this) }
     private val g1ModeIsManualState = mutableStateOf(false)
     private val g2ModeIsManualState = mutableStateOf(false)
     private val timedCommandFeedState = mutableStateOf<List<BridgeCommandState>>(emptyList())
@@ -198,6 +200,7 @@ class MainActivity : ComponentActivity() {
             localMonitor = LocalRouteMonitor(this, ::applyLocalSnapshot, ::restoreCloudDisplay)
         }
         localMonitor?.start()
+        updateLightingPreviewSummary()
         if (currentMainScreen == "zones" && currentZoneTab == "tuya") tuyaController?.start()
         startFirebaseObservation()
         refreshLiveState(allowBootstrap = false)
@@ -509,6 +512,7 @@ class MainActivity : ComponentActivity() {
         g1SettingsCoordinator = null
         g2PanelRefs = null
         g2SettingsCoordinator = null
+        g2LightingSummary = null
         inlineCommandText = null
         zonesContent.removeAllViews()
 
@@ -1504,6 +1508,17 @@ class MainActivity : ComponentActivity() {
         val controller = g2ControllerCard(snapshot)
         g2PanelRefs = G2PanelRefs(hatch, controller.body)
         zonesContent.addView(hatch.root)
+        val lighting = g1InfoCard("Освітлення")
+        g2LightingSummary = lighting.body
+        updateLightingPreviewSummary()
+        val openLighting = {
+            startActivity(Intent(this, G2LightingPreviewActivity::class.java))
+        }
+        lighting.root.setOnClickListener { openLighting() }
+        lighting.root.addView(g1ActionRow().apply {
+            addView(g1CommandButton("Відкрити освітлення G2", homeAccent, 1f, openLighting))
+        })
+        zonesContent.addView(lighting.root)
         zonesContent.addView(g1CommandProgressCard())
         zonesContent.addView(controller.root)
         settingsCoordinator.updateSnapshot(latestG2Settings)
@@ -1512,6 +1527,7 @@ class MainActivity : ComponentActivity() {
 
     private fun renderG2Panel() {
         val refs = g2PanelRefs ?: return
+        updateLightingPreviewSummary()
         val snapshot = latestSnapshot?.snapshot?.greenhouse2
         when (snapshot?.mode?.trim()?.lowercase(Locale.ROOT)) {
             "manual", "ручний" -> g2ModeIsManualState.value = true
@@ -1534,6 +1550,13 @@ class MainActivity : ComponentActivity() {
         }
         g2SettingsCoordinator?.updateSnapshot(latestG2Settings)
         g2SettingsCoordinator?.updateCommandFeed(latestCommand, commandHistory)
+    }
+
+    private fun updateLightingPreviewSummary() {
+        val body = g2LightingSummary ?: return
+        val now = G2LightingPreviewState.now()
+        val status = lightingPreview.status(now)
+        body.text = "Демо · ${status.stateLabel} · ${status.modeLabel}\n${status.nextLabel(now.toLocalDate())}"
     }
 
     private fun buildTempNodeZones() {
