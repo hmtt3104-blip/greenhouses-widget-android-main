@@ -1585,13 +1585,14 @@ class MainActivity : ComponentActivity() {
     private fun buildTempNodeZones() {
         val snapshot = latestSnapshot?.snapshot?.temperatureNode
 
-        zonesContent.addView(darkTempProbeCard("T3 / Термостат", snapshot?.sensor1))
-        zonesContent.addView(darkTempProbeCard("T3-2 / Теплоносій", snapshot?.sensor2))
+        zonesContent.addView(darkTempProbeCard("Зона 1", snapshot?.sensor1))
+        zonesContent.addView(darkTempProbeCard("Зона 2", snapshot?.sensor2))
+        zonesContent.addView(darkTempProbeCard("Температура зовні", snapshot?.outside))
         val nodeCard = g1InfoCard("Температурний вузол")
         nodeCard.body.text = buildString {
             appendLine("Маршрутизатор: ${prettyRouter(snapshot?.routerStatus)}")
             appendLine("URL: ${snapshot?.routerUrl ?: "—"}")
-            appendLine("RSSI: ${snapshot?.wifiRssi?.toString() ?: "—"}")
+            snapshot?.wifiRssi?.let { appendLine("RSSI: $it") }
             append("Примітка: ${snapshot?.note ?: "—"}")
         }
         zonesContent.addView(nodeCard.root)
@@ -1968,20 +1969,40 @@ class MainActivity : ComponentActivity() {
         homeG2Card.footer.setTextColor(if (g2HasErrors) homeError else homeSecondary)
 
         homeTempCard.line1.text = homeMetricLine(
-            "T3",
+            "Зона 1",
             formatMetricC(snapshot.temperatureNode.sensor1.temp),
             formatPercent(snapshot.temperatureNode.sensor1.humidity),
         )
-        homeTempCard.line2.text = homeMetricLine(
-            "T3-2",
-            formatMetricC(snapshot.temperatureNode.sensor2.temp),
-            formatPercent(snapshot.temperatureNode.sensor2.humidity),
+        homeTempCard.line2.text = android.text.TextUtils.concat(
+            homeMetricLine(
+                "Зона 2",
+                formatMetricC(snapshot.temperatureNode.sensor2.temp),
+                formatPercent(snapshot.temperatureNode.sensor2.humidity),
+            ),
+            "\n",
+            homeMetricLine(
+                "Температура зовні",
+                formatMetricC(snapshot.temperatureNode.outside.temp),
+                formatPercent(snapshot.temperatureNode.outside.humidity),
+            ),
         )
         homeTempCard.line2.visibility = View.VISIBLE
-        val errors = listOfNotNull(snapshot.temperatureNode.sensor1.errors, snapshot.temperatureNode.sensor2.errors).sum()
-        homeTempCard.footer.text = "Стан: ${snapshot.temperatureNode.sensor1.state ?: snapshot.temperatureNode.note ?: "Норма ✅"}    Помилок: $errors"
+        val probes = with(snapshot.temperatureNode) { listOf(sensor1, sensor2, outside) }
+        val errors = probes.sumOf { it.errors ?: 0 }
+        val available = probes.count { it.temp != null && it.humidity != null }
+        val probeStatus = when {
+            errors > 0 -> "Помилка читання"
+            available == probes.size -> "Норма"
+            available > 0 -> "Неповні дані"
+            else -> "Немає даних"
+        }
+        homeTempCard.footer.text = "Стан: $probeStatus    Помилок: $errors"
         homeTempCard.chip?.let {
-            applyHomeChipStyle(it, if (errors == 0) "OK" else "$errors пом.", if (errors == 0) homeSuccess else homeError)
+            when {
+                errors > 0 -> applyHomeChipStyle(it, "$errors пом.", homeError)
+                available == probes.size -> applyHomeChipStyle(it, "OK", homeSuccess)
+                else -> applyHomeChipStyle(it, "—", homeSecondary)
+            }
         }
         homeTempCard.footer.setTextColor(if (errors == 0) homeSecondary else homeError)
     }

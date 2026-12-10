@@ -73,9 +73,9 @@ object GreenhouseWidgetUi {
             zone = data.g2,
         )
 
-        views.setTextViewText(R.id.txtAir1, "1 зона ${data.air1}")
-        views.setTextViewText(R.id.txtAir2, "2 зона ${data.air2}")
-        views.setTextViewText(R.id.txtAir3, "Температура назовні ${data.outsideTemp}")
+        views.setTextViewText(R.id.txtAir1, "Зона 1 ${data.air1}")
+        views.setTextViewText(R.id.txtAir2, "Зона 2 ${data.air2}")
+        views.setTextViewText(R.id.txtAir3, "Температура зовні ${data.outsideTemp}")
         views.setTextViewText(R.id.txtBridgeStatus, data.bridgeStatus)
         views.setTextViewText(R.id.txtUpdated, "Оновлено ${data.updatedAt}")
         views.bindCommonActions(context, data.webUrl)
