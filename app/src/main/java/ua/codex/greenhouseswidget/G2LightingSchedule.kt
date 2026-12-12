@@ -31,22 +31,6 @@ internal data class G2LightingSchedule(
         val start = date.atTime(LocalTime.of(onMinute / 60, onMinute % 60))
         return G2LightingInterval(start, start.plusMinutes(duration), duration.toInt())
     }
-
-    fun phase(now: LocalDateTime): G2LightingPhase {
-        val date = now.toLocalDate()
-        val previous = interval(date.minusDays(1))
-        val today = interval(date)
-        val active = when {
-            now < previous.end -> previous
-            now >= today.start && now < today.end -> today
-            else -> null
-        }
-        if (active != null) return G2LightingPhase(on = true, nextChange = active.end)
-        val nextStart = if (now < today.start) today.start else interval(date.plusDays(1)).start
-        return G2LightingPhase(on = false, nextChange = nextStart)
-    }
 }
 
 internal data class G2LightingInterval(val start: LocalDateTime, val end: LocalDateTime, val lightMinutes: Int)
-
-internal data class G2LightingPhase(val on: Boolean, val nextChange: LocalDateTime)

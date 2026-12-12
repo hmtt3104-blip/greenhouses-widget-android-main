@@ -32,4 +32,4 @@ The UI no longer depends on direct Tailscale access for normal updates.
 
 The latest debug build completed successfully.
 
-- [app-debug.apk](C:/Users/EliteBook/Documents/Codex/2026-05-09/32/greenhouses-widget-android/app/build/outputs/apk/debug/app-debug.apk)
+- [Актуальний APK](app-debug.apk)

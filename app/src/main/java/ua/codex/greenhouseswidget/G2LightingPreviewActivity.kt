@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -18,9 +20,12 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class G2LightingPreviewActivity : ComponentActivity() {
     private val backgroundColor = Color.parseColor("#0D0F0E")
@@ -32,10 +37,11 @@ class G2LightingPreviewActivity : ComponentActivity() {
     private val accentSurface = Color.parseColor("#473022")
     private val errorColor = Color.parseColor("#F2A495")
 
-    private lateinit var preview: G2LightingPreviewState
     private lateinit var draft: G2LightingSchedule
     private lateinit var layout: LinearLayout
+    private lateinit var connectionText: TextView
     private lateinit var stateText: TextView
+    private lateinit var selectorText: TextView
     private lateinit var modeText: TextView
     private lateinit var nextText: TextView
     private lateinit var onAction: TextView
@@ -50,18 +56,22 @@ class G2LightingPreviewActivity : ComponentActivity() {
     private lateinit var formMessage: TextView
     private lateinit var save: TextView
     private var previewDate: LocalDate? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private val refreshStatus = Runnable { refresh() }
+    private var status: G2LightingStatus? = null
+    private var active = false
+    private var fetching = false
+    private var working = false
+    private var draftEdited = false
+    private var feedback: String? = null
 
-    private val refreshStatus = object : Runnable {
-        override fun run() {
-            renderStatus()
-            layout.postDelayed(this, 10_000)
-        }
-    }
+    private fun now() = LocalDateTime.now(lightingZone)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preview = G2LightingPreviewState(this)
-        val default = preview.schedule(G2LightingPreviewState.now().toLocalDate())
+        val default = G2LightingSchedule(360, 1320, 30, 720, now().toLocalDate())
+        draftEdited = savedInstanceState?.getBoolean("edited") == true
         draft = if (savedInstanceState == null) default else G2LightingSchedule(
             savedInstanceState.getInt("on_minute", default.onMinute),
             savedInstanceState.getInt("off_minute", default.offMinute),
@@ -79,13 +89,21 @@ class G2LightingPreviewActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        active = true
         renderSchedule()
-        refreshStatus.run()
+        renderStatus()
+        refresh()
     }
 
     override fun onPause() {
-        layout.removeCallbacks(refreshStatus)
+        active = false
+        handler.removeCallbacks(refreshStatus)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        io.shutdownNow()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -94,6 +112,7 @@ class G2LightingPreviewActivity : ComponentActivity() {
         outState.putInt("shift", draft.reductionMinutes)
         outState.putInt("min", draft.minimumMinutes)
         outState.putLong("date", draft.shiftStart.toEpochDay())
+        outState.putBoolean("edited", draftEdited)
         super.onSaveInstanceState(outState)
     }
 
@@ -129,16 +148,20 @@ class G2LightingPreviewActivity : ComponentActivity() {
             LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
     }
 
-    private fun statusCard(): View = panel("Демо · команди моделюються").apply {
+    private fun statusCard(): View = panel("Контролер освітлення").apply {
+        connectionText = label("", 13f, secondary)
+        addView(connectionText, topMargin(6))
         stateText = label("", 25f, primary, bold = true)
         addView(stateText, topMargin(10))
+        selectorText = label("", 14f, secondary)
+        addView(selectorText, topMargin(4))
         modeText = label("", 13f, accent, bold = true)
         addView(modeText, topMargin(4))
         nextText = label("", 14f, secondary)
         addView(nextText, topMargin(4))
-        onAction = action("Увімкнути") { setManual(true) }
-        offAction = action("Вимкнути") { setManual(false) }
-        autoAction = action("Авто") { setManual(null) }
+        onAction = action("Увімкнути") { chooseManual(true) }
+        offAction = action("Вимкнути") { chooseManual(false) }
+        autoAction = action("Авто") { setMode(0, false) }
         addView(row(onAction, offAction, autoAction), topMargin(12))
     }
 
@@ -162,40 +185,138 @@ class G2LightingPreviewActivity : ComponentActivity() {
         formMessage = label("", 13f, secondary)
         addView(formMessage, topMargin(8))
         save = action("Зберегти розклад") {
-            preview.saveSchedule(draft, G2LightingPreviewState.now())
-            renderStatus()
-            formMessage.setTextColor(accent)
-            formMessage.text = "Збережено на телефоні"
-            formMessage.visibility = View.VISIBLE
+            send("lighting_schedule", JSONObject()
+                .put("on_minute", draft.onMinute).put("off_minute", draft.offMinute)
+                .put("reduction", draft.reductionMinutes).put("minimum", draft.minimumMinutes)
+                .put("shift_day", draft.shiftStart.toEpochDay()))
         }
         styleAction(save, selected = true)
         addView(save, topMargin(8))
     }
 
-    private fun setManual(on: Boolean?) {
-        preview.setManual(on, G2LightingPreviewState.now())
+    private fun chooseManual(on: Boolean) {
+        val title = if (on) "Увімкнути освітлення" else "Вимкнути освітлення"
+        AlertDialog.Builder(this).setTitle(title)
+            .setItems(arrayOf("До наступної події розкладу", "Постійно")) { _, option ->
+                if (option == 0) setMode(1, on)
+                else AlertDialog.Builder(this).setTitle("$title постійно?")
+                    .setMessage("Збережений режим діятиме до наступної ручної команди або переходу в авто.")
+                    .setNegativeButton("Скасувати", null)
+                    .setPositiveButton("Підтвердити") { _, _ -> setMode(2, on) }
+                    .show()
+            }
+            .setNegativeButton("Скасувати", null).show()
+    }
+
+    private fun setMode(mode: Int, on: Boolean) =
+        send("lighting_mode", JSONObject().put("mode", mode).put("on", if (on) 1 else 0))
+
+    private fun send(action: String, params: JSONObject) {
+        val current = status ?: return
+        if (!current.commandAvailable || working) return
+        val submitted = draft
+        working = true
+        feedback = "Очікуємо підтвердження ESP32"
         renderStatus()
+        io.execute {
+            val result = runCatching { G2LightingAccess.send(applicationContext, current, action, params) }.getOrNull()
+            handler.post {
+                if (isDestroyed) return@post
+                working = false
+                val saved = result?.optString("status") == "done"
+                if (saved && action == "lighting_schedule" && draft == submitted) draftEdited = false
+                feedback = result?.optString("detail")?.takeIf { it.isNotBlank() }
+                    ?: "Підтвердження від ESP32 ще немає"
+                result?.optJSONObject("device_state")?.let { applyStatus(G2LightingStatus(it, current.network)) }
+                renderStatus()
+                refresh()
+            }
+        }
+    }
+
+    private fun refresh() {
+        if (!active || working || fetching) return
+        handler.removeCallbacks(refreshStatus)
+        fetching = true
+        io.execute {
+            val updated = runCatching { G2LightingAccess.status(applicationContext) }.getOrNull()
+            handler.post {
+                if (isDestroyed) return@post
+                fetching = false
+                if (!active) return@post
+                applyStatus(updated)
+                renderStatus()
+                handler.postDelayed(refreshStatus, 5_000)
+            }
+        }
+    }
+
+    private fun applyStatus(updated: G2LightingStatus?) {
+        status = updated
+        val saved = updated?.schedule
+        if (!draftEdited && saved != null && saved != draft) {
+            draft = saved
+            renderSchedule()
+        }
     }
 
     private fun edit(next: G2LightingSchedule) {
         draft = next
+        draftEdited = true
+        feedback = null
         renderSchedule()
+        renderStatus()
     }
 
     private fun renderStatus() {
-        val now = G2LightingPreviewState.now()
-        if (previewDate != now.toLocalDate()) renderSchedule()
-        val status = preview.status(now)
-        stateText.text = status.stateLabel
-        modeText.text = status.modeLabel
-        nextText.text = status.nextLabel(now.toLocalDate())
-        styleAction(onAction, status.manual && status.on)
-        styleAction(offAction, status.manual && !status.on)
-        styleAction(autoAction, !status.manual)
+        if (previewDate != now().toLocalDate()) renderSchedule()
+        val current = status
+        val online = current?.online == true
+        connectionText.text = when {
+            online -> current?.route.orEmpty()
+            LocalPairing.load(this) == null -> "Сполучіть телефон із Raspberry у вкладці «Ще»"
+            else -> "ESP32 недоступна"
+        }
+        stateText.text = when {
+            !online -> "Стан виходу невідомий"
+            (current?.relay ?: 0) in 1..2 -> "Увімкнено реле ${current?.relay}"
+            else -> "Обидва реле вимкнені"
+        }
+        selectorText.text = if (!online) "" else when (current?.selector) {
+            1 -> "Вибрано лінію 1"
+            2 -> "Вибрано лінію 2"
+            3 -> "Одночасний вибір двох ліній · виходи заблоковано"
+            else -> "Лінію живлення не вибрано"
+        }
+        modeText.text = if (!online) "" else when (current?.mode) {
+            0 -> "Авто"
+            1 -> "Ручний до розкладу · ${if (current.manualOn) "увімкнено" else "вимкнено"}"
+            2 -> "Ручний постійно · ${if (current.manualOn) "увімкнено" else "вимкнено"}"
+            else -> ""
+        }
+        nextText.text = when {
+            feedback != null -> feedback
+            !online -> ""
+            !current.clockReady -> "Очікує синхронізації часу з Raspberry"
+            current.next != null -> {
+                val next = current.next?.atZone(lightingZone)?.format(DateTimeFormatter.ofPattern("dd.MM HH:mm"))
+                val event = if (current.mode == 1) "Повернення в авто" else if (current.requestedOn) "Вимкнення" else "Увімкнення"
+                "$event $next"
+            }
+            else -> ""
+        }
+        val enabled = current?.commandAvailable == true && !working
+        styleAction(onAction, online && (current?.mode ?: -1) in 1..2 && current?.manualOn == true)
+        styleAction(offAction, online && (current?.mode ?: -1) in 1..2 && current?.manualOn == false)
+        styleAction(autoAction, online && current?.mode == 0)
+        for (action in listOf(onAction, offAction, autoAction, save)) {
+            action.isEnabled = enabled && (action !== save || draft.validationMessage() == null)
+            action.alpha = if (action.isEnabled) 1f else .45f
+        }
     }
 
     private fun renderSchedule() {
-        val today = G2LightingPreviewState.now().toLocalDate()
+        val today = now().toLocalDate()
         previewDate = today
         onTime.text = clock(draft.onMinute)
         offTime.text = clock(draft.offMinute)
@@ -212,7 +333,7 @@ class G2LightingPreviewActivity : ComponentActivity() {
         formMessage.text = message
         formMessage.setTextColor(errorColor)
         formMessage.visibility = if (message == null) View.GONE else View.VISIBLE
-        save.isEnabled = message == null
+        save.isEnabled = message == null && status?.commandAvailable == true && !working
         save.alpha = if (save.isEnabled) 1f else .45f
 
         previewRows.removeAllViews()

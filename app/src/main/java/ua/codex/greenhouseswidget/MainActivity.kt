@@ -83,11 +83,13 @@ class MainActivity : ComponentActivity() {
     private var g1SettingsCoordinator: G1SettingsPanelCoordinator? = null
     private var g2PanelRefs: G2PanelRefs? = null
     private var g2SettingsCoordinator: G2SettingsPanelCoordinator? = null
-    private var g2LightingSummary: TextView? = null
-    private val lightingPreview by lazy { G2LightingPreviewState(this) }
+    private var g2LightingLines: G2LightingLineController? = null
+    private var g2LightingLineViews: G2LightingLineViews? = null
     private val g1ModeIsManualState = mutableStateOf(false)
     private val g2ModeIsManualState = mutableStateOf(false)
     private val timedCommandFeedState = mutableStateOf<List<BridgeCommandState>>(emptyList())
+
+    private data class G2LightingLineViews(val status: TextView, val left: TextView, val right: TextView)
 
     private lateinit var bridgeCardText: TextView
     private lateinit var moreSystemAccordion: AccordionRefs
@@ -200,8 +202,8 @@ class MainActivity : ComponentActivity() {
             localMonitor = LocalRouteMonitor(this, ::applyLocalSnapshot, ::restoreCloudDisplay)
         }
         localMonitor?.start()
-        updateLightingPreviewSummary()
         if (currentMainScreen == "zones" && currentZoneTab == "tuya") tuyaController?.start()
+        if (currentMainScreen == "zones" && currentZoneTab == "g2") g2LightingLines?.start()
         startFirebaseObservation()
         refreshLiveState(allowBootstrap = false)
     }
@@ -210,6 +212,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         localMonitor?.stop()
         tuyaController?.stop()
+        g2LightingLines?.stop()
         localHistoryRequest++
         localHistoryLoadedAt = 0
         stopFirebaseObservation()
@@ -219,6 +222,7 @@ class MainActivity : ComponentActivity() {
         localMonitor?.close()
         localMonitor = null
         tuyaController?.close()
+        g2LightingLines?.close()
         super.onDestroy()
     }
 
@@ -495,11 +499,13 @@ class MainActivity : ComponentActivity() {
             showZoneTab(currentZoneTab)
         } else {
             tuyaController?.stop()
+            g2LightingLines?.stop()
         }
     }
 
     private fun showZoneTab(tab: String) {
         if (tab != "tuya") tuyaController?.stop()
+        if (tab != "g2") g2LightingLines?.stop()
         resetG1HistoryObservation()
         g1HistoryPanelRefs = null
         currentZoneTab = tab
@@ -512,7 +518,7 @@ class MainActivity : ComponentActivity() {
         g1SettingsCoordinator = null
         g2PanelRefs = null
         g2SettingsCoordinator = null
-        g2LightingSummary = null
+        g2LightingLineViews = null
         inlineCommandText = null
         zonesContent.removeAllViews()
 
@@ -1532,8 +1538,14 @@ class MainActivity : ComponentActivity() {
         g2PanelRefs = G2PanelRefs(hatch, controller.body)
         zonesContent.addView(hatch.root)
         val lighting = g1InfoCard("Освітлення")
-        g2LightingSummary = lighting.body
-        updateLightingPreviewSummary()
+        val line1 = lightingLineButton(1, "тариф 4.2")
+        val line2 = lightingLineButton(2, "тариф 15")
+        g2LightingLineViews = G2LightingLineViews(lighting.body, line1, line2)
+        lighting.root.addView(g1ActionRow().apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            addView(line1)
+            addView(line2)
+        })
         val openLighting = {
             startActivity(Intent(this, G2LightingPreviewActivity::class.java))
         }
@@ -1542,15 +1554,68 @@ class MainActivity : ComponentActivity() {
             addView(g1CommandButton("Відкрити освітлення G2", homeAccent, 1f, openLighting))
         })
         zonesContent.addView(lighting.root)
+        val lines = g2LightingLines ?: G2LightingLineController(this, ::renderLightingLines).also {
+            g2LightingLines = it
+        }
+        renderLightingLines()
+        lines.start()
         zonesContent.addView(g1CommandProgressCard())
         zonesContent.addView(controller.root)
         settingsCoordinator.updateSnapshot(latestG2Settings)
         settingsCoordinator.updateCommandFeed(latestCommand, commandHistory)
     }
 
+    private fun lightingLineButton(line: Int, tariff: String): TextView =
+        g1CommandButton("Лінія $line", homeAccent, 1f) { confirmLightingLine(line) }.apply {
+            val title = "Лінія $line"
+            text = SpannableStringBuilder("$title\n$tariff").apply {
+                val start = title.length + 1
+                setSpan(RelativeSizeSpan(.78f), start, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.NORMAL), start, length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            contentDescription = "$title, $tariff"
+            isFocusable = true
+        }
+
+    private fun confirmLightingLine(line: Int) {
+        val controller = g2LightingLines ?: return
+        val status = controller.status ?: return
+        if (!controller.canSelect(line)) return
+        AlertDialog.Builder(this)
+            .setTitle("Перемкнути на лінію $line?")
+            .setMessage(if (line == 1) "Тариф 4.2" else "Тариф 15")
+            .setNegativeButton("Скасувати", null)
+            .setPositiveButton("Підтвердити") { _, _ -> controller.confirm(line, status.revision) }
+            .show()
+    }
+
+    private fun renderLightingLines() {
+        val views = g2LightingLineViews ?: return
+        val controller = g2LightingLines ?: return
+        val status = controller.status
+        views.status.text = controller.message ?: when {
+            controller.firstReadPending -> "Зчитуємо вибрану лінію…"
+            status?.online != true -> "ESP32 недоступна"
+            !status.supportsLineSelection -> "Потрібне оновлення ESP32"
+            status.selector in 1..2 -> "Вибрано лінію ${status.selector}"
+            else -> "Лінію живлення не вибрано"
+        }
+        listOf(views.left, views.right).forEachIndexed { index, button ->
+            val line = index + 1
+            val selected = status?.online == true && status.selector == line
+            if (button.isSelected != selected) {
+                val accent = if (selected) homePrimary else homeAccent
+                button.background = g1ReliefButtonBackground(accent)
+                button.setTextColor(lightButtonText(accent))
+                button.isSelected = selected
+            }
+            button.isEnabled = controller.canSelect(line)
+            button.alpha = if (button.isEnabled || selected) 1f else .55f
+        }
+    }
+
     private fun renderG2Panel() {
         val refs = g2PanelRefs ?: return
-        updateLightingPreviewSummary()
         val snapshot = latestSnapshot?.snapshot?.greenhouse2
         when (snapshot?.mode?.trim()?.lowercase(Locale.ROOT)) {
             "manual", "ручний" -> g2ModeIsManualState.value = true
@@ -1573,13 +1638,6 @@ class MainActivity : ComponentActivity() {
         }
         g2SettingsCoordinator?.updateSnapshot(latestG2Settings)
         g2SettingsCoordinator?.updateCommandFeed(latestCommand, commandHistory)
-    }
-
-    private fun updateLightingPreviewSummary() {
-        val body = g2LightingSummary ?: return
-        val now = G2LightingPreviewState.now()
-        val status = lightingPreview.status(now)
-        body.text = "Демо · ${status.stateLabel} · ${status.modeLabel}\n${status.nextLabel(now.toLocalDate())}"
     }
 
     private fun buildTempNodeZones() {

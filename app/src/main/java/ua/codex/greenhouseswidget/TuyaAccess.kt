@@ -79,9 +79,13 @@ internal object TuyaAccess {
         parse(LocalClimateApi.tuyaRequest(context, network, "tuya_snapshot"), TuyaRoute.LOCAL)
 
     fun cloudSnapshot(context: Context): TuyaSnapshot {
+        return parse(cloudDeviceData(context), TuyaRoute.FIREBASE)
+    }
+
+    fun cloudDeviceData(context: Context): JSONObject {
         val packet = Tasks.await(ref(context).child("snapshot").get(), 4, TimeUnit.SECONDS)
             .getValue(String::class.java) ?: error("Сервіс Туя ще не публікує дані")
-        return parse(unseal(context, packet, "tuya_snapshot"), TuyaRoute.FIREBASE)
+        return unseal(context, packet, "tuya_snapshot")
     }
 
     fun command(alias: String, action: String, params: Map<String, Any?>): JSONObject {
@@ -107,9 +111,15 @@ internal object TuyaAccess {
     }
 
     fun sendCloud(context: Context, command: JSONObject): TuyaResult {
+        val response = sendPairedCloud(context, command, "tuya_command")
+            ?: return TuyaResult(command.getString("command_id"), "Підтвердження ще немає. Перевірте стан розетки.", false)
+        return parseResult(response, command.getString("command_id"))
+    }
+
+    fun sendPairedCloud(context: Context, command: JSONObject, operation: String): JSONObject? {
         val id = command.getString("command_id")
         val keys = LocalPairing.load(context) ?: error("Сполучіть телефон із Raspberry")
-        val payload = JSONObject().put("type", "local_request").put("operation", "tuya_command")
+        val payload = JSONObject().put("type", "local_request").put("operation", operation)
             .put("command", command)
         val packet = BridgeCrypto.encryptAppToPiPacket(payload.toString(), keys.request, seq = 0, ttlSec = COMMAND_SECONDS)
         val root = ref(context)
@@ -124,10 +134,12 @@ internal object TuyaAccess {
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             val result = runCatching { Tasks.await(receipt.get(), 2, TimeUnit.SECONDS).getValue(String::class.java) }
                 .getOrNull()
-            if (result != null) return parseResult(unseal(context, result, "tuya_result"), id)
+            if (result != null) return unseal(context, result, "tuya_result").also {
+                check(it.optString("cmd_id") == id)
+            }
             Thread.sleep(900)
         }
-        return TuyaResult(id, "Підтвердження ще немає. Перевірте стан розетки.", false)
+        return null
     }
 
     private fun ref(context: Context): com.google.firebase.database.DatabaseReference {
