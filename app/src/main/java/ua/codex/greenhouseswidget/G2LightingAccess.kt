@@ -6,7 +6,6 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.UUID
 
 internal val lightingZone: ZoneId = ZoneId.of("Europe/Kiev")
 
@@ -39,36 +38,9 @@ internal object G2LightingAccess {
     fun selectLine(context: Context, status: G2LightingStatus, line: Int): JSONObject? =
         send(context, status, "lighting_line", JSONObject().put("line", line).put("revision", status.revision))
 
-    fun status(context: Context): G2LightingStatus {
-        val local = LocalClimateApi.wifiNetwork(context)?.let { network ->
-            runCatching {
-                G2LightingStatus(LocalClimateApi.tuyaRequest(context, network, "lighting_snapshot"), network)
-            }.getOrNull()
-        }
-        if (local?.online == true) return local
-        return runCatching {
-            G2LightingStatus(TuyaAccess.cloudDeviceData(context).getJSONObject("g2_lighting"), null)
-        }.getOrElse { local ?: throw it }
-    }
+    fun status(context: Context): G2LightingStatus =
+        G2PairedDeviceAccess.status(context, "lighting").let { G2LightingStatus(it.data, it.network) }
 
-    fun send(context: Context, status: G2LightingStatus, action: String, params: JSONObject): JSONObject? {
-        val now = Instant.now()
-        val id = UUID.randomUUID().toString()
-        val command = JSONObject()
-            .put("command_id", id)
-            .put("target", "g2.lighting")
-            .put("action", action)
-            .put("created_at", now.toString())
-            .put("expires_at", now.plusSeconds(18).toString())
-            .put("params", params)
-        val network = status.network
-        if (network == null) return TuyaAccess.sendPairedCloud(context, command, "lighting_command")
-        val response = try {
-            LocalClimateApi.tuyaRequest(context, network, "lighting_command", JSONObject().put("command", command))
-        } catch (_: Exception) {
-            LocalClimateApi.tuyaRequest(context, network, "lighting_result", JSONObject().put("command_id", id))
-                .optJSONObject("command")
-        }
-        return response?.also { check(it.optString("cmd_id") == id) }
-    }
+    fun send(context: Context, status: G2LightingStatus, action: String, params: JSONObject): JSONObject? =
+        G2PairedDeviceAccess.send(context, "lighting", status.network, action, params)
 }

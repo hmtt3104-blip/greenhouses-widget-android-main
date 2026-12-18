@@ -183,6 +183,8 @@ object SnapshotJson {
             put("ts", snapshot.ts)
             put("temp", snapshot.temp)
             put("humidity", snapshot.humidity)
+            put("seedling_temp", snapshot.seedlingTemp)
+            put("seedling_humidity", snapshot.seedlingHumidity)
             put("state", snapshot.state)
             put("level", snapshot.level)
             put("close_threshold", snapshot.closeThreshold)
@@ -273,10 +275,13 @@ object SnapshotJson {
 
     private fun parseGreenhouse2(json: JSONObject): Greenhouse2Snapshot {
         val compact = json.optJSONArray("d")
+        val seedling = json.optJSONArray("s")
         return Greenhouse2Snapshot(
             ts = json.optStringOrNull("ts"),
             temp = compact?.optNullableDouble(0) ?: json.optNullableDouble("temp"),
             humidity = compact?.optNullableDouble(1) ?: json.optNullableDouble("humidity"),
+            seedlingTemp = seedling?.optNullableDouble(0) ?: json.optNullableDouble("seedling_temp"),
+            seedlingHumidity = seedling?.optNullableDouble(1) ?: json.optNullableDouble("seedling_humidity"),
             state = compact?.optStringOrNull(2) ?: json.optStringOrNull("state"),
             level = json.optNullableDouble("level"),
             closeThreshold = json.optNullableDouble("close_threshold"),

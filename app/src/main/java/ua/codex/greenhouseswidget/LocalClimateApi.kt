@@ -59,13 +59,26 @@ internal object LocalClimateApi {
         request(context, network, "command_result", JSONObject().put("command_id", cmdId))
             .optJSONObject("command")?.let(::parseCommand)
 
-    fun history(context: Context, network: Network, range: G1HistoryRange): List<G1HistoryPoint> {
+    fun history(
+        context: Context, network: Network, range: G1HistoryRange, g2: Boolean = false,
+        window: HistoryWindow? = null,
+    ): List<G1HistoryPoint> {
+        val greenhouse = if (g2) "g2" else "g1"
+        val operation = when {
+            window != null -> "${greenhouse}_archive_day"
+            range.usesMinuteSamples -> "${greenhouse}_minute_history"
+            range.usesHourlySamples -> "${greenhouse}_hourly_history"
+            !g2 -> "history"
+            else -> "g2_history"
+        }
+        val requestData = JSONObject().put("since_ms", window?.startMs ?: (System.currentTimeMillis() - range.durationMs))
+        window?.let { requestData.put("until_ms", it.endMs) }
         val points = request(
-            context, network, "history",
-            JSONObject().put("since_ms", System.currentTimeMillis() - range.durationMs),
+            context, network, operation,
+            requestData,
         ).getJSONArray("points")
         return (0 until points.length()).mapNotNull { i ->
-            points.optJSONObject(i)?.let(FirebaseG1HistoryRepository::parseLocalPoint)
+            points.optJSONObject(i)?.let { FirebaseG1HistoryRepository.parseLocalPoint(it, g2) }
         }
     }
 

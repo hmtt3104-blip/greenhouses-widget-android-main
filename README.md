@@ -30,6 +30,6 @@ The UI no longer depends on direct Tailscale access for normal updates.
 
 ## Build
 
-The latest debug build completed successfully.
+Поточна збірка від 18.12.2026 містить графіки температури й вологості G1 та G2, період «6 год» і меню «Архів» для періодів від 7 днів.
 
 - [Актуальний APK](app-debug.apk)

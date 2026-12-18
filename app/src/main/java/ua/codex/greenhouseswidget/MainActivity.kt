@@ -757,6 +757,7 @@ class MainActivity : ComponentActivity() {
                 stateKey = "g1.temperature.history",
             ),
         )
+        zonesContent.addView(climateHistoryCard(g2 = false))
         zonesContent.addView(g1CommandProgressCard())
         zonesContent.addView(shade.root)
         zonesContent.addView(controller.root)
@@ -778,36 +779,40 @@ class MainActivity : ComponentActivity() {
             }
         }
         val rangeButtons = linkedMapOf<G1HistoryRange, TextView>()
-        val ranges = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        fun selectRange(range: G1HistoryRange) {
+            if (selectedG1HistoryRange == range) return
+            selectedG1HistoryRange = range
+            updateG1HistoryRangeButtons()
+            status.text = "Завантаження історії…"
+            chart.setHistory(emptyList(), range)
+            restartG1HistoryObservation()
+        }
+        fun rangeButton(label: String) = TextView(this).apply {
+            text = label
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(match(), dp(44)).apply {
-                topMargin = dp(10)
+            textSize = 13f
+            setTypeface(Typeface.DEFAULT_BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, match(), 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
             }
         }
-        G1HistoryRange.entries.forEach { range ->
-            val button = TextView(this).apply {
-                text = range.label
-                gravity = Gravity.CENTER
-                textSize = 13f
-                setTypeface(Typeface.DEFAULT_BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, match(), 1f).apply {
-                    leftMargin = dp(3)
-                    rightMargin = dp(3)
-                }
-                setOnClickListener {
-                    if (selectedG1HistoryRange != range) {
-                        selectedG1HistoryRange = range
-                        updateG1HistoryRangeButtons(rangeButtons)
-                        status.text = "Завантаження історії…"
-                        chart.setHistory(emptyList(), range)
-                        restartG1HistoryObservation()
-                    }
-                }
+        fun rangeRow(vararg periods: G1HistoryRange) = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(match(), dp(44)).apply { topMargin = dp(6) }
+            for (period in periods) {
+                val button = rangeButton(period.label).apply { setOnClickListener { selectRange(period) } }
+                rangeButtons[period] = button
+                addView(button)
             }
-            rangeButtons[range] = button
-            ranges.addView(button)
         }
+        val shortRanges = rangeRow(
+            G1HistoryRange.TenMinutes, G1HistoryRange.ThirtyMinutes, G1HistoryRange.Hour, G1HistoryRange.SixHours,
+        )
+        val archiveButton = rangeButton("Архів ▾").apply {
+            setOnClickListener { showClimateArchive(this, selectedG1HistoryRange, ::selectRange) }
+        }
+        val dayAndArchive = rangeRow(G1HistoryRange.Day).apply { addView(archiveButton) }
 
         val legend = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -823,8 +828,9 @@ class MainActivity : ComponentActivity() {
             status = status,
             chart = chart,
             rangeButtons = rangeButtons,
+            archiveButton = archiveButton,
         )
-        updateG1HistoryRangeButtons(rangeButtons)
+        updateG1HistoryRangeButtons()
 
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -834,17 +840,10 @@ class MainActivity : ComponentActivity() {
                 topMargin = dp(8)
             }
             addView(status)
-            addView(ranges)
+            addView(shortRanges)
+            addView(dayAndArchive)
             addView(legend)
             addView(chart)
-            addView(TextView(this@MainActivity).apply {
-                text = "Дані зберігаються кожні 5 хвилин. Час — київський."
-                setTextColor(homeSecondary)
-                textSize = 11f
-                layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply {
-                    topMargin = dp(9)
-                }
-            })
         }
     }
 
@@ -866,9 +865,10 @@ class MainActivity : ComponentActivity() {
             })
         }
 
-    private fun updateG1HistoryRangeButtons(buttons: Map<G1HistoryRange, TextView>) {
-        buttons.forEach { (range, button) ->
-            val selected = range == selectedG1HistoryRange
+    private fun updateG1HistoryRangeButtons() {
+        val refs = g1HistoryPanelRefs ?: return
+        fun paint(button: TextView, selected: Boolean) {
+            button.isSelected = selected
             button.setTextColor(if (selected) homeText else homeSecondary)
             button.background = if (selected) {
                 rounded(homePrimary, 14f, homePrimary, 0)
@@ -876,6 +876,8 @@ class MainActivity : ComponentActivity() {
                 rounded(homeSurface, 14f, Color.parseColor("#343B36"), 1)
             }
         }
+        refs.rangeButtons.forEach { (range, button) -> paint(button, range == selectedG1HistoryRange) }
+        paint(refs.archiveButton, selectedG1HistoryRange in climateArchiveRanges)
     }
 
     private fun restartG1HistoryObservation() {
@@ -894,7 +896,7 @@ class MainActivity : ComponentActivity() {
         if (currentZoneTab != "g1" || g1HistoryPanelRefs == null) return
         val local = localMonitor?.network
         if (local != null) {
-            if (System.currentTimeMillis() - localHistoryLoadedAt >= 300_000L) {
+            if (System.currentTimeMillis() - localHistoryLoadedAt >= g1HistoryPollInterval()) {
                 loadLocalHistory(local)
             }
             return
@@ -943,24 +945,31 @@ class MainActivity : ComponentActivity() {
                 ) return@post
                 result.onSuccess { renderG1History(it, range) }.onFailure {
                     g1HistoryPanelRefs?.status?.text = "Не вдалося оновити локальну історію"
-                    localHistoryLoadedAt = System.currentTimeMillis() - 280_000L
+                    localHistoryLoadedAt = System.currentTimeMillis() - g1HistoryPollInterval() + 20_000L
                 }
             }
         }.start()
     }
 
+    private fun g1HistoryPollInterval() = if (selectedG1HistoryRange.usesMinuteSamples) 30_000L else 300_000L
+
     private fun renderG1History(points: List<G1HistoryPoint>, range: G1HistoryRange) {
         val refs = g1HistoryPanelRefs ?: return
-        refs.chart.setHistory(points, range)
-        refs.status.text = if (points.isEmpty()) "За вибраний період даних ще немає" else {
+        val now = System.currentTimeMillis()
+        val window = HistoryWindow(now - range.durationMs, now)
+        val stepMs = range.chartStepMinutes * 60_000L
+        val chartPoints = if (range.chartStepMinutes > 1) summarizeClimateHistory(points, window, stepMs) else points
+        refs.chart.setHistory(chartPoints, range, window, stepMs)
+        val caption = "${range.label} · крок ${range.chartStepLabel}"
+        refs.status.text = if (chartPoints.isEmpty()) "$caption · За вибраний період даних ще немає" else {
             val lastTime = SimpleDateFormat("dd.MM HH:mm", Locale("uk", "UA")).apply {
                 timeZone = java.util.TimeZone.getTimeZone("Europe/Kyiv")
             }.format(Date(points.last().timestampMs))
-            "Точок: ${points.size} • остання: $lastTime"
+            "$caption · Точок: ${chartPoints.size} · Остання: $lastTime"
         }
     }
 
-    private fun g1ZoneStatusCard(title: String, expanded: Boolean): G1ZoneCardRefs {
+    private fun g1ZoneStatusCard(title: String, expanded: Boolean, sensorLabel: String? = null): G1ZoneCardRefs {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = rounded(homeSurface, 20f, homeElevated, 1)
@@ -998,6 +1007,16 @@ class MainActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(4) }
         }
         root.addView(status)
+
+        sensorLabel?.let { name ->
+            root.addView(TextView(this).apply {
+                text = name
+                textSize = 14f
+                setTextColor(homeText)
+                setTypeface(Typeface.DEFAULT_BOLD)
+                layoutParams = LinearLayout.LayoutParams(match(), wrap()).apply { topMargin = dp(9) }
+            })
+        }
 
         val metrics = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1488,13 +1507,13 @@ class MainActivity : ComponentActivity() {
             "auto", "авто" -> g2ModeIsManualState.value = false
         }
 
-        val hatch = g1ZoneStatusCard("G2 / Люки", expanded = true)
+        val hatch = g1ZoneStatusCard("G2 / Люки", expanded = true, sensorLabel = "Розсадник · автоматика люків")
         val modeLabel = prettyMode(snapshot?.mode)
         val stateLabel = prettyState(snapshot?.state)
         applyHomeChipStyle(hatch.modeChip, modeLabel, modeBadgeColor(snapshot?.mode))
         hatch.status.text = "Стан: $stateLabel"
-        hatch.temperature.text = formatMetricC(snapshot?.temp)
-        hatch.humidity.text = formatPercent(snapshot?.humidity)
+        hatch.temperature.text = formatMetricC(snapshot?.seedlingTemp)
+        hatch.humidity.text = formatPercent(snapshot?.seedlingHumidity)
         hatch.lastAction.text = snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "—"
         hatch.level.text = formatMetricC(snapshot?.level)
 
@@ -1535,8 +1554,12 @@ class MainActivity : ComponentActivity() {
         )
 
         val controller = g2ControllerCard(snapshot)
-        g2PanelRefs = G2PanelRefs(hatch, controller.body)
+        val fridge = g1InfoCard("Холодильник")
+        fridge.body.text = g2FridgeReadings(snapshot)
+        g2PanelRefs = G2PanelRefs(hatch, controller.body, fridge.body)
         zonesContent.addView(hatch.root)
+        zonesContent.addView(fridge.root)
+        zonesContent.addView(climateHistoryCard(g2 = true))
         val lighting = g1InfoCard("Освітлення")
         val line1 = lightingLineButton(1, "тариф 4.2")
         val line2 = lightingLineButton(2, "тариф 15")
@@ -1559,10 +1582,40 @@ class MainActivity : ComponentActivity() {
         }
         renderLightingLines()
         lines.start()
+        val ventilation = g1InfoCard("Вентиляція")
+        ventilation.body.text = "Робота й пауза · ручне керування"
+        ventilation.root.addView(g1ActionRow().apply {
+            addView(g1CommandButton("Відкрити вентиляцію G2", homeAccent, 1f) {
+                startActivity(Intent(this@MainActivity, G2VentilationActivity::class.java))
+            })
+        })
+        zonesContent.addView(ventilation.root)
+        val heating = g1InfoCard("Підігрів холодильника")
+        heating.body.text = "Робота й пауза · ручне керування"
+        heating.root.addView(g1ActionRow().apply {
+            addView(g1CommandButton("Відкрити підігрів", homeAccent, 1f) {
+                startActivity(Intent(this@MainActivity, G2VentilationActivity::class.java)
+                    .putExtra(G2VentilationActivity.EXTRA_HEATING, true))
+            })
+        })
+        zonesContent.addView(heating.root)
         zonesContent.addView(g1CommandProgressCard())
         zonesContent.addView(controller.root)
         settingsCoordinator.updateSnapshot(latestG2Settings)
         settingsCoordinator.updateCommandFeed(latestCommand, commandHistory)
+    }
+
+    private fun climateHistoryCard(g2: Boolean): View {
+        val history = g1InfoCard("Графіки")
+        history.body.text = if (g2) "Температура і вологість · Розсадник і Холодильник"
+            else "Температура і вологість · Зона 1 і Зона 2"
+        history.root.addView(g1ActionRow().apply {
+            addView(g1CommandButton("Відкрити графіки ${if (g2) "G2" else "G1"}", homeAccent, 1f) {
+                startActivity(Intent(this@MainActivity, ClimateHistoryActivity::class.java)
+                    .putExtra(ClimateHistoryActivity.EXTRA_G1, !g2))
+            })
+        })
+        return history.root
     }
 
     private fun lightingLineButton(line: Int, tariff: String): TextView =
@@ -1614,6 +1667,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun g2FridgeReadings(snapshot: Greenhouse2Snapshot?): String =
+        if (snapshot?.temp == null && snapshot?.humidity == null) {
+            "Немає показань"
+        } else {
+            "Темп. ${formatMetricC(snapshot?.temp)}  ·  Волог. ${formatPercent(snapshot?.humidity)}"
+        }
+
     private fun renderG2Panel() {
         val refs = g2PanelRefs ?: return
         val snapshot = latestSnapshot?.snapshot?.greenhouse2
@@ -1625,10 +1685,11 @@ class MainActivity : ComponentActivity() {
         val stateLabel = prettyState(snapshot?.state)
         applyHomeChipStyle(refs.zone.modeChip, modeLabel, modeBadgeColor(snapshot?.mode))
         refs.zone.status.text = "Стан: $stateLabel"
-        refs.zone.temperature.text = formatMetricC(snapshot?.temp)
-        refs.zone.humidity.text = formatPercent(snapshot?.humidity)
+        refs.zone.temperature.text = formatMetricC(snapshot?.seedlingTemp)
+        refs.zone.humidity.text = formatPercent(snapshot?.seedlingHumidity)
         refs.zone.lastAction.text = snapshot?.lastAction?.takeIf { it.isNotBlank() } ?: "—"
         refs.zone.level.text = formatMetricC(snapshot?.level)
+        refs.fridgeBody.text = g2FridgeReadings(snapshot)
         refs.controllerBody.text = buildString {
             appendLine("Режим: ${prettyMode(snapshot?.mode)}")
             appendLine("Стан: ${prettyState(snapshot?.state)}")
@@ -2017,7 +2078,7 @@ class MainActivity : ComponentActivity() {
 
         homeG2Card.chip?.let { applyHomeChipStyle(it, prettyMode(snapshot.greenhouse2.mode), modeBadgeColor(snapshot.greenhouse2.mode)) }
         homeG2Card.line1.text = homeMetricLine(
-            "G2",
+            "Холодильник",
             formatMetricC(snapshot.greenhouse2.temp),
             formatPercent(snapshot.greenhouse2.humidity),
         )
@@ -3598,12 +3659,14 @@ class MainActivity : ComponentActivity() {
     private data class G2PanelRefs(
         val zone: G1ZoneCardRefs,
         val controllerBody: TextView,
+        val fridgeBody: TextView,
     )
 
     private data class G1HistoryPanelRefs(
         val status: TextView,
         val chart: G1HistoryChartView,
         val rangeButtons: Map<G1HistoryRange, TextView>,
+        val archiveButton: TextView,
     )
 
     private data class G1InfoCardRefs(

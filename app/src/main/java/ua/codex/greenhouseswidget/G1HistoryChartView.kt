@@ -81,7 +81,14 @@ class G1HistoryChartView @JvmOverloads constructor(
     private var points: List<G1HistoryPoint> = emptyList()
     private var drawingPoints: List<G1HistoryPoint> = emptyList()
     private var range = G1HistoryRange.Day
+    private var chartStepMs = range.sampleIntervalMs
+    private var climateHistory = false
+    private var g2 = false
+    private var humidity = false
+    private val firstLabel get() = if (g2) "Розсадник" else "Зона 1"
+    private val secondLabel get() = if (g2) "Холодильник" else "Зона 2"
     private var rangeEndMs = System.currentTimeMillis()
+    private var rangeStartMs = rangeEndMs - range.durationMs
     private var selectedTimestampMs: Long? = null
     private var touchStartX = 0f
     private var touchStartY = 0f
@@ -91,14 +98,40 @@ class G1HistoryChartView @JvmOverloads constructor(
         contentDescription = "Графік температури G1"
     }
 
-    fun setHistory(newPoints: List<G1HistoryPoint>, newRange: G1HistoryRange) {
+    fun configureClimateHistory(isG2: Boolean, showHumidity: Boolean) {
+        climateHistory = true
+        g2 = isG2
+        humidity = showHumidity
+        val greenhouse = if (g2) "G2" else "G1"
+        contentDescription = if (humidity) "Графік вологості $greenhouse" else "Графік температури $greenhouse"
+    }
+
+    private fun firstValue(point: G1HistoryPoint) =
+        if (humidity) point.zone1HumidityPct else point.zone1TemperatureC
+
+    private fun secondValue(point: G1HistoryPoint) =
+        if (humidity) point.zone2HumidityPct else point.zone2TemperatureC
+
+    fun setHistory(
+        newPoints: List<G1HistoryPoint>,
+        newRange: G1HistoryRange,
+        window: HistoryWindow? = null,
+        stepMs: Long = newRange.sampleIntervalMs,
+    ) {
         val previousSelection = selectedTimestampMs
         points = newPoints.sortedBy(G1HistoryPoint::timestampMs)
-        drawingPoints = downsample(points, 900)
+        drawingPoints = if (climateHistory) points else downsample(points, 900)
         range = newRange
-        rangeEndMs = System.currentTimeMillis()
-        selectedTimestampMs = previousSelection?.takeIf { selected ->
-            points.any { it.timestampMs == selected }
+        chartStepMs = stepMs
+        rangeEndMs = window?.endMs ?: System.currentTimeMillis()
+        rangeStartMs = window?.startMs ?: (rangeEndMs - range.durationMs)
+        selectedTimestampMs = previousSelection?.let { selected ->
+            if (climateHistory || stepMs != newRange.sampleIntervalMs) {
+                points.minByOrNull { kotlin.math.abs(it.timestampMs - selected) }?.timestampMs
+                    ?.takeIf { kotlin.math.abs(it - selected) <= stepMs / 2 }
+            } else {
+                selected.takeIf { points.any { point -> point.timestampMs == selected } }
+            }
         }
         invalidate()
     }
@@ -119,23 +152,27 @@ class G1HistoryChartView @JvmOverloads constructor(
 
         val values = buildList {
             points.forEach { point ->
-                point.zone1TemperatureC?.let(::add)
-                point.zone2TemperatureC?.let(::add)
+                firstValue(point)?.let(::add)
+                secondValue(point)?.let(::add)
             }
         }
         val rawMin = values.minOrNull()
         val rawMax = values.maxOrNull()
-        val yMin = if (rawMin == null) 0.0 else floor(rawMin - 1.0)
-        val yMax = if (rawMax == null) 30.0 else max(yMin + 4.0, ceil(rawMax + 1.0))
-        val startMs = rangeEndMs - range.durationMs
+        val yMin = when {
+            rawMin == null -> 0.0
+            humidity -> floor(rawMin - 1.0).coerceIn(0.0, 96.0)
+            else -> floor(rawMin - 1.0)
+        }
+        val yMax = when {
+            rawMax == null -> if (humidity) 100.0 else 30.0
+            humidity -> max(yMin + 4.0, ceil(rawMax + 1.0)).coerceAtMost(100.0)
+            else -> max(yMin + 4.0, ceil(rawMax + 1.0))
+        }
+        val startMs = rangeStartMs
 
         drawGrid(canvas, plot, yMin, yMax, startMs, rangeEndMs)
-        drawSeries(canvas, plot, yMin, yMax, startMs, rangeEndMs, zone1Paint, zone1DotPaint) {
-            it.zone1TemperatureC
-        }
-        drawSeries(canvas, plot, yMin, yMax, startMs, rangeEndMs, zone2Paint, zone2DotPaint) {
-            it.zone2TemperatureC
-        }
+        drawSeries(canvas, plot, yMin, yMax, startMs, rangeEndMs, zone1Paint, zone1DotPaint, ::firstValue)
+        drawSeries(canvas, plot, yMin, yMax, startMs, rangeEndMs, zone2Paint, zone2DotPaint, ::secondValue)
         selectedPoint()?.let { point ->
             drawSelection(canvas, plot, point, yMin, yMax, startMs, rangeEndMs)
         }
@@ -198,12 +235,16 @@ class G1HistoryChartView @JvmOverloads constructor(
             val y = plot.bottom - fraction * plot.height()
             canvas.drawLine(plot.left, y, plot.right, y, gridPaint)
             val value = yMin + fraction * (yMax - yMin)
-            val label = "${value.toInt()}°"
+            val label = "${value.toInt()}${if (humidity) "%" else "°"}"
             canvas.drawText(label, dp(7f), y + dp(4f), axisTextPaint)
         }
 
         val formatter = SimpleDateFormat(
-            if (range == G1HistoryRange.Day) "HH:mm" else "dd.MM",
+            when {
+                range.durationMs >= G1HistoryRange.Year.durationMs -> "dd.MM.yy"
+                range.durationMs <= G1HistoryRange.Day.durationMs -> "HH:mm"
+                else -> "dd.MM"
+            },
             Locale("uk", "UA"),
         ).apply { timeZone = kyivTime }
         val verticalLines = 3
@@ -234,6 +275,7 @@ class G1HistoryChartView @JvmOverloads constructor(
         var validCount = 0
         var lastX = 0f
         var lastY = 0f
+        var lastTimestamp = 0L
         drawingPoints.forEach { point ->
             val temperature = value(point) ?: return@forEach
             if (point.timestampMs !in startMs..endMs) return@forEach
@@ -241,7 +283,15 @@ class G1HistoryChartView @JvmOverloads constructor(
             val yFraction = ((temperature - yMin) / (yMax - yMin)).coerceIn(0.0, 1.0)
             val x = plot.left + xFraction.toFloat() * plot.width()
             val y = plot.bottom - yFraction.toFloat() * plot.height()
-            if (validCount == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val hasGap = (climateHistory || chartStepMs != range.sampleIntervalMs) &&
+                point.timestampMs - lastTimestamp > chartStepMs
+            if (validCount == 0 || hasGap) {
+                path.moveTo(x, y)
+                if (climateHistory || hasGap) canvas.drawCircle(x, y, dp(2f), dotPaint)
+            } else {
+                path.lineTo(x, y)
+            }
+            lastTimestamp = point.timestampMs
             validCount += 1
             lastX = x
             lastY = y
@@ -258,8 +308,7 @@ class G1HistoryChartView @JvmOverloads constructor(
         val plotLeft = dp(42f)
         val plotRight = width - dp(12f)
         val fraction = ((touchX - plotLeft) / (plotRight - plotLeft)).coerceIn(0f, 1f)
-        val targetTimestamp = (rangeEndMs - range.durationMs) +
-            (range.durationMs * fraction).toLong()
+        val targetTimestamp = rangeStartMs + ((rangeEndMs - rangeStartMs) * fraction).toLong()
         val index = points.binarySearchBy(targetTimestamp) { it.timestampMs }
         val insertion = if (index >= 0) index else -index - 1
         val nearest = when {
@@ -298,11 +347,14 @@ class G1HistoryChartView @JvmOverloads constructor(
         val xFraction = (point.timestampMs - startMs).toDouble() / (endMs - startMs).toDouble()
         val x = plot.left + xFraction.toFloat() * plot.width()
         canvas.drawLine(x, plot.top, x, plot.bottom, crosshairPaint)
-        drawSelectionDot(canvas, plot, x, point.zone1TemperatureC, yMin, yMax, zone1DotPaint)
-        drawSelectionDot(canvas, plot, x, point.zone2TemperatureC, yMin, yMax, zone2DotPaint)
+        drawSelectionDot(canvas, plot, x, firstValue(point), yMin, yMax, zone1DotPaint)
+        drawSelectionDot(canvas, plot, x, secondValue(point), yMin, yMax, zone2DotPaint)
 
         val tooltipWidth = min(dp(220f), plot.width() - dp(8f))
-        val tooltipHeight = dp(82f)
+        val firstRange = if (humidity) point.zone1HumidityRange else point.zone1TemperatureRange
+        val secondRange = if (humidity) point.zone2HumidityRange else point.zone2TemperatureRange
+        val showExtremes = firstRange != null || secondRange != null
+        val tooltipHeight = dp(if (showExtremes) 118f else 82f)
         val proposedLeft = x + dp(10f)
         val left = if (proposedLeft + tooltipWidth <= plot.right) {
             proposedLeft
@@ -314,23 +366,30 @@ class G1HistoryChartView @JvmOverloads constructor(
         canvas.drawRoundRect(rect, dp(10f), dp(10f), tooltipPaint)
         canvas.drawRoundRect(rect, dp(10f), dp(10f), tooltipBorderPaint)
 
-        val date = SimpleDateFormat("dd.MM, HH:mm", Locale("uk", "UA")).apply {
+        val datePattern = if (range.durationMs >= G1HistoryRange.Year.durationMs) "dd.MM.yy, HH:mm" else "dd.MM, HH:mm"
+        val date = SimpleDateFormat(datePattern, Locale("uk", "UA")).apply {
             timeZone = kyivTime
         }.format(Date(point.timestampMs))
         val textLeft = rect.left + dp(12f)
         canvas.drawText(date, textLeft, rect.top + dp(21f), tooltipTitlePaint)
+        val firstReading = tooltipReading(firstValue(point), point.zone1HumidityPct)
+        val secondReading = tooltipReading(secondValue(point), point.zone2HumidityPct)
         canvas.drawText(
-            "Зона 1: ${formatTemperature(point.zone1TemperatureC)}  •  ${formatHumidity(point.zone1HumidityPct)}",
+            "$firstLabel: $firstReading",
             textLeft,
             rect.top + dp(45f),
             tooltipZone1Paint,
         )
         canvas.drawText(
-            "Зона 2: ${formatTemperature(point.zone2TemperatureC)}  •  ${formatHumidity(point.zone2HumidityPct)}",
+            "$secondLabel: $secondReading",
             textLeft,
-            rect.top + dp(68f),
+            rect.top + dp(if (showExtremes) 81f else 68f),
             tooltipZone2Paint,
         )
+        if (showExtremes) {
+            canvas.drawText(extremes(firstRange), textLeft, rect.top + dp(62f), tooltipZone1Paint)
+            canvas.drawText(extremes(secondRange), textLeft, rect.top + dp(100f), tooltipZone2Paint)
+        }
     }
 
     private fun drawSelectionDot(
@@ -353,8 +412,20 @@ class G1HistoryChartView @JvmOverloads constructor(
         val date = SimpleDateFormat("dd.MM, HH:mm", Locale("uk", "UA")).apply {
             timeZone = kyivTime
         }.format(Date(point.timestampMs))
-        return "$date. Зона 1 ${formatTemperature(point.zone1TemperatureC)}, ${formatHumidity(point.zone1HumidityPct)}. " +
-            "Зона 2 ${formatTemperature(point.zone2TemperatureC)}, ${formatHumidity(point.zone2HumidityPct)}."
+        return "$date. $firstLabel ${tooltipReading(firstValue(point), point.zone1HumidityPct)}. " +
+            "$secondLabel ${tooltipReading(secondValue(point), point.zone2HumidityPct)}."
+    }
+
+    private fun tooltipReading(value: Double?, humidityPct: Double?): String = when {
+        humidity -> formatHumidity(value)
+        climateHistory -> formatTemperature(value)
+        else -> "${formatTemperature(value)}  •  ${formatHumidity(humidityPct)}"
+    }
+
+    private fun extremes(bounds: ClosedFloatingPointRange<Double>?): String {
+        bounds ?: return "—"
+        val format = if (humidity) ::formatHumidity else ::formatTemperature
+        return "Мін / макс ${format(bounds.start)} / ${format(bounds.endInclusive)}"
     }
 
     private fun formatTemperature(value: Double?): String =

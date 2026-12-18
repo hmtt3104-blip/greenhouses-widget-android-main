@@ -61,6 +61,8 @@ data class Greenhouse2Snapshot(
     val wifiRssi: Int?,
     val routerStatus: String?,
     val routerUrl: String? = null,
+    val seedlingTemp: Double? = null,
+    val seedlingHumidity: Double? = null,
 )
 
 data class TemperatureProbeSnapshot(

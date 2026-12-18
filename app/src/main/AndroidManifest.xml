@@ -29,6 +29,14 @@
             android:exported="false" />
 
         <activity
+            android:name=".G2VentilationActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ClimateHistoryActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".TelegramPacketImportActivity"
             android:exported="true">
             <intent-filter>
